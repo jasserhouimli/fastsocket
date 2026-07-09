@@ -1,39 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/architecture/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/architecture/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/authentication-and-jwt/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/authentication-and-jwt/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/context-and-state/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/context-and-state/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/examples-guide/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/examples-guide/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/getting-started/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/getting-started/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/horizontal-scaling/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/horizontal-scaling/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/javascript-client/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/javascript-client/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
     <url>
-         <loc>https://github.com/fastsocket/fastsocket/targeting-api/</loc>
+         <loc>https://fastsocket.github.io/fastsocket/targeting-api/</loc>
          <lastmod>2026-07-09</lastmod>
     </url>
 </urlset>
