@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FastSocket | Real-Time Notifications</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #090d16;
+            --panel-bg: rgba(20, 27, 43, 0.75);
+            --border: rgba(255, 255, 255, 0.08);
+            --primary: #8b5cf6;
+            --primary-grad: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-image: 
+                radial-gradient(circle at 20% 30%, rgba(139, 92, 246, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 80% 70%, rgba(236, 72, 153, 0.15) 0%, transparent 40%);
+            padding: 32px;
+        }
+
+        .main-layout {
+            width: 100%;
+            max-width: 1100px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 32px;
+        }
+
+        .card {
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 32px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .card h2 {
+            font-size: 22px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .badge {
+            font-size: 11px;
+            padding: 4px 10px;
+            background: rgba(139, 92, 246, 0.15);
+            color: #c4b5fd;
+            border-radius: 12px;
+            border: 1px solid rgba(139, 92, 246, 0.3);
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .form-group label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .form-control, select {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px 18px;
+            color: white;
+            font-size: 15px;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .form-control:focus, select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15);
+        }
+
+        select option {
+            background: #141b2b;
+            color: white;
+        }
+
+        .btn {
+            background: var(--primary-grad);
+            border: none;
+            border-radius: 14px;
+            padding: 16px;
+            color: white;
+            font-weight: 600;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 10px 20px -5px rgba(139, 92, 246, 0.4);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 25px -5px rgba(139, 92, 246, 0.6);
+        }
+
+        .user-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            padding: 6px 12px;
+            border-radius: 16px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .user-pill:hover {
+            border-color: var(--primary);
+        }
+
+        /* Notifications Feed */
+        .feed {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            max-height: 520px;
+            overflow-y: auto;
+            padding-right: 8px;
+        }
+
+        .notif-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            animation: slideIn 0.3s ease;
+            border-left: 4px solid var(--primary);
+        }
+
+        .notif-card.warning { border-left-color: #f59e0b; }
+        .notif-card.error { border-left-color: #ef4444; }
+        .notif-card.success { border-left-color: #10b981; }
+
+        .notif-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .notif-title {
+            font-weight: 700;
+            font-size: 16px;
+        }
+
+        .notif-target {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-muted);
+        }
+
+        .notif-body {
+            font-size: 14px;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* Toast Popup Container */
+        .toast-container {
+            position: fixed;
+            bottom: 32px;
+            right: 32px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 9999;
+        }
+
+        .toast {
+            background: #1e293b;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 16px;
+            padding: 18px 24px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            animation: toastPop 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            max-width: 380px;
+        }
+
+        @keyframes toastPop {
+            from { opacity: 0; transform: translateY(30px) scale(0.9); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="main-layout">
+        <!-- Control Panel -->
+        <div class="card">
+            <h2>FastSocket Control Center <span class="badge" id="myIdBadge">Connecting...</span></h2>
+            
+            <div class="form-group">
+                <label>Target Audience</label>
+                <select id="targetSelect">
+                    <option value="ALL">All Connected Users (Broadcast)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Notification Title</label>
+                <input type="text" class="form-control" id="notifTitle" value="System Update Available">
+            </div>
+
+            <div class="form-group">
+                <label>Message Body</label>
+                <input type="text" class="form-control" id="notifBody" value="FastSocket v1.0 has been deployed with O(1) targeting.">
+            </div>
+
+            <div class="form-group">
+                <label>Severity Level</label>
+                <select id="notifSeverity">
+                    <option value="info">Info (Purple)</option>
+                    <option value="success">Success (Green)</option>
+                    <option value="warning">Warning (Amber)</option>
+                    <option value="error">Critical (Red)</option>
+                </select>
+            </div>
+
+            <button class="btn" onclick="sendNotification()">Dispatch Notification</button>
+
+            <div>
+                <label style="font-size:12px; color:var(--text-muted); text-transform:uppercase;">Connected Targets (Click to Select)</label>
+                <div id="usersList" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;"></div>
+            </div>
+        </div>
+
+        <!-- Live Feed -->
+        <div class="card">
+            <h2>Live Notification Stream</h2>
+            <div class="feed" id="notifFeed">
+                <div class="notif-card info">
+                    <div class="notif-header">
+                        <span class="notif-title">Welcome to FastSocket</span>
+                        <span class="notif-target">SYSTEM</span>
+                    </div>
+                    <div class="notif-body">Connected to notification stream via SignalR Hub protocol.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastBox"></div>
+
+    <script src="/fastsocket.js"></script>
+    <script>
+        let connection = null;
+        const myUserId = "user_" + Math.random().toString(36).substr(2, 5);
+
+        async function init() {
+            document.getElementById("myIdBadge").innerText = `ID: ${myUserId}`;
+
+            connection = new HubConnection("/notifications");
+
+            connection.on("ReceiveNotification", data => {
+                appendNotificationCard(data.title, data.body, data.severity, data.target);
+                showToast(data.title, data.body, data.severity);
+            });
+
+            connection.on("ActiveUsersList", users => {
+                const select = document.getElementById("targetSelect");
+                const listEl = document.getElementById("usersList");
+                
+                // Refresh target select
+                select.innerHTML = `<option value="ALL">All Connected Users (Broadcast)</option>`;
+                listEl.innerHTML = "";
+
+                users.forEach(u => {
+                    select.innerHTML += `<option value="${u}">User: ${u}</option>`;
+                    const pill = document.createElement("div");
+                    pill.className = "user-pill";
+                    pill.innerText = `User: ${u}`;
+                    pill.onclick = () => { select.value = u; };
+                    listEl.appendChild(pill);
+                });
+            });
+
+            await connection.start();
+            await connection.invoke("RegisterUser", myUserId);
+        }
+
+        async function sendNotification() {
+            const target = document.getElementById("targetSelect").value;
+            const title = document.getElementById("notifTitle").value;
+            const body = document.getElementById("notifBody").value;
+            const severity = document.getElementById("notifSeverity").value;
+
+            if (target === "ALL") {
+                await connection.invoke("BroadcastNotification", title, body, severity);
+            } else {
+                await connection.invoke("SendTargetedNotification", target, title, body, severity);
+            }
+        }
+
+        function appendNotificationCard(title, body, severity, target) {
+            const feed = document.getElementById("notifFeed");
+            const div = document.createElement("div");
+            div.className = `notif-card ${severity}`;
+            div.innerHTML = `
+                <div class="notif-header">
+                    <span class="notif-title">${escapeHtml(title)}</span>
+                    <span class="notif-target">${escapeHtml(target)}</span>
+                </div>
+                <div class="notif-body">${escapeHtml(body)}</div>
+            `;
+            feed.prepend(div);
+        }
+
+        function showToast(title, body, severity) {
+            const box = document.getElementById("toastBox");
+            const toast = document.createElement("div");
+            toast.className = "toast";
+            toast.innerHTML = `
+                <div>
+                    <h4 style="font-size:15px; margin-bottom:4px;">${escapeHtml(title)}</h4>
+                    <p style="font-size:13px; color:var(--text-muted);">${escapeHtml(body)}</p>
+                </div>
+            `;
+            box.appendChild(toast);
+            setTimeout(() => { toast.remove(); }, 4000);
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        window.addEventListener("DOMContentLoaded", init);
+    </script>
+</body>
+</html>

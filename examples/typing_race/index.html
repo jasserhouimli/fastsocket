@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>
+            FastSocket | Multi-Room Typing Race & Synchronized Countdown
+        </title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <style>
+            :root {
+                --bg-dark: #070b12;
+                --panel-bg: rgba(18, 25, 41, 0.85);
+                --border: rgba(255, 255, 255, 0.08);
+                --primary: #06b6d4;
+                --primary-grad: linear-gradient(
+                    135deg,
+                    #06b6d4 0%,
+                    #3b82f6 100%
+                );
+                --accent: #f59e0b;
+                --ready-green: #10b981;
+                --text-main: #f8fafc;
+                --text-muted: #94a3b8;
+            }
+
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+                font-family: "Outfit", sans-serif;
+            }
+
+            body {
+                background-color: var(--bg-dark);
+                color: var(--text-main);
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                background-image:
+                    radial-gradient(
+                        circle at 15% 25%,
+                        rgba(6, 182, 212, 0.15) 0%,
+                        transparent 40%
+                    ),
+                    radial-gradient(
+                        circle at 85% 75%,
+                        rgba(59, 130, 246, 0.15) 0%,
+                        transparent 40%
+                    );
+                padding: 24px;
+            }
+
+            /* Container */
+            .app-box {
+                width: 100%;
+                max-width: 960px;
+                background: var(--panel-bg);
+                backdrop-filter: blur(20px);
+                border: 1px solid var(--border);
+                border-radius: 28px;
+                padding: 40px;
+                box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+                display: flex;
+                flex-direction: column;
+                gap: 28px;
+            }
+
+            .header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                border-bottom: 1px solid var(--border);
+                padding-bottom: 20px;
+            }
+
+            .header h1 {
+                font-size: 24px;
+                font-weight: 700;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+
+            /* Lobby Section */
+            #lobbyView {
+                display: flex;
+                flex-direction: column;
+                gap: 24px;
+            }
+
+            .player-bar {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid var(--border);
+                border-radius: 18px;
+                padding: 16px 20px;
+            }
+
+            .player-bar input {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 10px 16px;
+                color: white;
+                font-size: 15px;
+                outline: none;
+                width: 220px;
+            }
+
+            .rooms-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+                gap: 16px;
+            }
+
+            .room-card {
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid var(--border);
+                border-radius: 20px;
+                padding: 22px;
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+                transition: all 0.2s ease;
+                cursor: pointer;
+                position: relative;
+                overflow: hidden;
+            }
+
+            .room-card:hover {
+                transform: translateY(-3px);
+                border-color: var(--primary);
+                background: rgba(6, 182, 212, 0.05);
+            }
+
+            .room-title {
+                font-size: 18px;
+                font-weight: 700;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+
+            .room-badge {
+                font-size: 11px;
+                padding: 4px 10px;
+                border-radius: 20px;
+                font-weight: 600;
+                text-transform: uppercase;
+            }
+
+            .badge-waiting {
+                background: rgba(16, 185, 129, 0.15);
+                color: #10b981;
+                border: 1px solid rgba(16, 185, 129, 0.3);
+            }
+            .badge-countdown {
+                background: rgba(245, 158, 11, 0.15);
+                color: #f59e0b;
+                border: 1px solid rgba(245, 158, 11, 0.3);
+            }
+            .badge-racing {
+                background: rgba(59, 130, 246, 0.15);
+                color: #3b82f6;
+                border: 1px solid rgba(59, 130, 246, 0.3);
+            }
+            .badge-finished {
+                background: rgba(148, 163, 184, 0.15);
+                color: #94a3b8;
+                border: 1px solid rgba(148, 163, 184, 0.3);
+            }
+
+            .create-room-box {
+                display: flex;
+                gap: 12px;
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid var(--border);
+                border-radius: 18px;
+                padding: 16px;
+            }
+
+            .create-room-box input {
+                flex: 1;
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 12px 18px;
+                color: white;
+                font-size: 15px;
+                outline: none;
+            }
+
+            /* Room Section */
+            #roomView {
+                display: none;
+                flex-direction: column;
+                gap: 24px;
+            }
+
+            .status-banner {
+                background: rgba(6, 182, 212, 0.08);
+                border: 1px solid rgba(6, 182, 212, 0.25);
+                border-radius: 18px;
+                padding: 20px 24px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+
+            .btn {
+                background: var(--primary-grad);
+                border: none;
+                border-radius: 14px;
+                padding: 12px 24px;
+                color: white;
+                font-weight: 600;
+                font-size: 15px;
+                cursor: pointer;
+                transition: all 0.2s ease;
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .btn:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 10px 20px -5px rgba(6, 182, 212, 0.5);
+            }
+
+            .btn-ready {
+                background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+                box-shadow: 0 10px 20px -5px rgba(16, 185, 129, 0.4);
+            }
+
+            .btn-ready.unready {
+                background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+                box-shadow: 0 10px 20px -5px rgba(245, 158, 11, 0.4);
+            }
+
+            .btn-sec {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid var(--border);
+                color: var(--text-main);
+            }
+
+            .btn-sec:hover {
+                background: rgba(255, 255, 255, 0.12);
+            }
+
+            /* Countdown Overlay Box */
+            #countdownBox {
+                display: none;
+                text-align: center;
+                padding: 30px;
+                background: rgba(245, 158, 11, 0.1);
+                border: 2px solid rgba(245, 158, 11, 0.4);
+                border-radius: 20px;
+                animation: pulseBox 1s infinite;
+            }
+
+            @keyframes pulseBox {
+                0%,
+                100% {
+                    transform: scale(1);
+                }
+                50% {
+                    transform: scale(1.02);
+                }
+            }
+
+            #countdownNumber {
+                font-size: 54px;
+                font-weight: 800;
+                color: var(--accent);
+                text-shadow: 0 0 20px rgba(245, 158, 11, 0.6);
+            }
+
+            .prompt-area {
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid var(--border);
+                border-radius: 20px;
+                padding: 24px;
+                font-size: 20px;
+                line-height: 1.6;
+                letter-spacing: 0.5px;
+                user-select: none;
+            }
+
+            .char.correct {
+                color: #10b981;
+            }
+            .char.wrong {
+                color: #ef4444;
+                text-decoration: underline;
+            }
+            .char.pending {
+                color: var(--text-muted);
+            }
+
+            .type-input {
+                width: 100%;
+                background: rgba(255, 255, 255, 0.05);
+                border: 2px solid var(--border);
+                border-radius: 18px;
+                padding: 18px 24px;
+                color: white;
+                font-size: 18px;
+                outline: none;
+                transition: all 0.2s ease;
+            }
+
+            .type-input:focus {
+                border-color: var(--primary);
+                box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.15);
+            }
+
+            .type-input:disabled {
+                opacity: 0.4;
+                cursor: not-allowed;
+            }
+
+            /* Leaderboard */
+            .leaderboard {
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+            }
+
+            .racer-card {
+                background: rgba(255, 255, 255, 0.03);
+                border: 1px solid var(--border);
+                border-radius: 16px;
+                padding: 16px 20px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .racer-info {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 15px;
+                font-weight: 600;
+            }
+
+            .ready-badge {
+                font-size: 12px;
+                padding: 2px 8px;
+                border-radius: 10px;
+                background: rgba(255, 255, 255, 0.08);
+            }
+
+            .ready-badge.is-ready {
+                background: rgba(16, 185, 129, 0.2);
+                color: #10b981;
+            }
+
+            .progress-bar-bg {
+                width: 100%;
+                height: 12px;
+                background: rgba(255, 255, 255, 0.06);
+                border-radius: 10px;
+                overflow: hidden;
+            }
+
+            .progress-bar-fill {
+                height: 100%;
+                background: var(--primary-grad);
+                border-radius: 10px;
+                transition: width 0.15s ease;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="app-box">
+            <div class="header">
+                <h1>FastSocket Racing Lobby</h1>
+                <div
+                    id="connectionStatus"
+                    style="
+                        font-size: 13px;
+                        color: #10b981;
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+                    "
+                >
+                    <div
+                        style="
+                            width: 8px;
+                            height: 8px;
+                            background: #10b981;
+                            border-radius: 50%;
+                        "
+                    ></div>
+                    Connected to Hub
+                </div>
+            </div>
+
+            <!-- 1. LOBBY VIEW -->
+            <div id="lobbyView">
+                <div class="player-bar">
+                    <span style="font-weight: 600; color: var(--text-muted)"
+                        >Your Display Name:</span
+                    >
+                    <input
+                        type="text"
+                        id="playerNameInput"
+                        value="Racer_1"
+                        maxlength="15"
+                    />
+                    <span style="font-size: 13px; color: var(--text-muted)"
+                        >Select a track below or create a custom room to
+                        race!</span
+                    >
+                </div>
+
+                <div class="create-room-box">
+                    <input
+                        type="text"
+                        id="customRoomInput"
+                        placeholder="Enter custom track name (e.g., #championship-final)..."
+                    />
+                    <button class="btn" onclick="joinCustomRoom()">
+                        Start Custom Room
+                    </button>
+                </div>
+
+                <h3
+                    style="
+                        font-size: 16px;
+                        color: var(--text-muted);
+                        text-transform: uppercase;
+                        letter-spacing: 1px;
+                        margin-top: 8px;
+                    "
+                >
+                    Active Tracks & Rooms
+                </h3>
+                <div class="rooms-grid" id="roomsGrid">
+                    <div style="color: var(--text-muted); font-size: 14px">
+                        Loading active racing tracks from SignalR Hub...
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. ROOM VIEW -->
+            <div id="roomView">
+                <div
+                    style="
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                    "
+                >
+                    <div>
+                        <h2
+                            id="roomTitleText"
+                            style="font-size: 22px; font-weight: 700"
+                        >
+                            # rookie-track
+                        </h2>
+                        <span
+                            id="roomStatusSub"
+                            style="font-size: 13px; color: var(--text-muted)"
+                            >Track Status: Waiting for players</span
+                        >
+                    </div>
+                    <button class="btn btn-sec" onclick="leaveRoom()">
+                        Back to Lobby
+                    </button>
+                </div>
+
+                <div class="status-banner" id="statusBanner">
+                    <div>
+                        <h3 id="bannerTitleText" style="font-size: 16px">
+                            [Status] Waiting for racers to get ready...
+                        </h3>
+                        <p
+                            id="bannerSubText"
+                            style="font-size: 13px; color: var(--text-muted)"
+                        >
+                            Click Ready once you are prepared for the countdown!
+                        </p>
+                    </div>
+                    <div style="display: flex; gap: 12px">
+                        <button
+                            class="btn btn-ready"
+                            id="readyBtn"
+                            onclick="toggleMyReady()"
+                        >
+                            I am Ready!
+                        </button>
+                        <button class="btn btn-sec" onclick="resetRoom()">
+                            Reset Room
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Countdown Overlay -->
+                <div id="countdownBox">
+                    <div
+                        style="
+                            font-size: 14px;
+                            font-weight: 600;
+                            text-transform: uppercase;
+                            letter-spacing: 2px;
+                            color: var(--text-muted);
+                        "
+                    >
+                        Synchronized Server Countdown
+                    </div>
+                    <div id="countdownNumber">5</div>
+                    <div style="font-size: 14px; color: var(--text-muted)">
+                        Get your fingers on the keyboard!
+                    </div>
+                </div>
+
+                <div class="prompt-area" id="promptText">
+                    Waiting for race prompt...
+                </div>
+
+                <input
+                    type="text"
+                    class="type-input"
+                    id="typeInput"
+                    placeholder="Typing is locked until countdown finishes..."
+                    oninput="handleTyping()"
+                    disabled
+                />
+
+                <h3
+                    style="
+                        font-size: 15px;
+                        color: var(--text-muted);
+                        text-transform: uppercase;
+                        letter-spacing: 1px;
+                    "
+                >
+                    Live Leaderboard
+                </h3>
+                <div class="leaderboard" id="leaderboard"></div>
+            </div>
+        </div>
+
+        <script src="/fastsocket.js"></script>
+        <script>
+            let connection = null;
+            let myName = "Racer_" + Math.floor(100 + Math.random() * 900);
+            let myConnectionId = null;
+            let currentRoomName = null;
+            let targetPrompt = "";
+            let isReady = false;
+            let startTime = null;
+            let raceStatus = "waiting";
+
+            async function init() {
+                document.getElementById("playerNameInput").value = myName;
+
+                connection = new HubConnection("/race");
+
+                // Listen for room lobby list
+                connection.on("RoomListUpdated", (rooms) => {
+                    renderRoomList(rooms);
+                });
+
+                // Listen for entering a room
+                connection.on("RoomJoined", (data) => {
+                    currentRoomName = data.room;
+                    myConnectionId = data.my_id;
+                    targetPrompt = data.prompt;
+                    raceStatus = data.status;
+                    isReady = false;
+
+                    document.getElementById("lobbyView").style.display = "none";
+                    document.getElementById("roomView").style.display = "flex";
+                    document.getElementById("roomTitleText").innerText =
+                        `# ${data.room}`;
+
+                    renderPrompt("");
+                    updateRoomStateUI(data.status, data.racers);
+                });
+
+                // Listen for room updates (racers joining, leaving, toggling ready)
+                connection.on("RoomStateUpdated", (data) => {
+                    if (data.room === currentRoomName) {
+                        raceStatus = data.status;
+                        updateRoomStateUI(data.status, data.racers);
+                    }
+                });
+
+                // Listen for synchronized countdown tick
+                connection.on("CountdownTick", (data) => {
+                    document.getElementById("statusBanner").style.display =
+                        "none";
+                    const box = document.getElementById("countdownBox");
+                    box.style.display = "block";
+                    document.getElementById("countdownNumber").innerText =
+                        data.count;
+
+                    if (data.count === "GO!") {
+                        setTimeout(() => {
+                            box.style.display = "none";
+                        }, 1200);
+                    }
+                });
+
+                // Listen for race start
+                connection.on("RaceStarted", (data) => {
+                    raceStatus = "racing";
+                    targetPrompt = data.prompt;
+                    startTime = null;
+                    renderPrompt("");
+
+                    document.getElementById("statusBanner").style.display =
+                        "flex";
+                    document.getElementById("bannerTitleText").innerText =
+                        "[Active] RACE IN PROGRESS!";
+                    document.getElementById("bannerSubText").innerText =
+                        "Type the prompt below as fast and accurately as possible!";
+                    document.getElementById("readyBtn").style.display = "none";
+
+                    const inp = document.getElementById("typeInput");
+                    inp.disabled = false;
+                    inp.placeholder = "Type the prompt right here right now!";
+                    inp.focus();
+                });
+
+                // Listen for race finished
+                connection.on("RaceFinished", (data) => {
+                    raceStatus = "finished";
+                    const inp = document.getElementById("typeInput");
+                    inp.disabled = true;
+
+                    document.getElementById("bannerTitleText").innerText =
+                        `[Winner] ${data.winner} won the race at ${data.wpm} WPM!`;
+                    document.getElementById("bannerSubText").innerText =
+                        "Click Reset Room to rematch!";
+                    document.getElementById("readyBtn").style.display = "none";
+                });
+
+                // Listen for reset
+                connection.on("RoomReset", () => {
+                    raceStatus = "waiting";
+                    isReady = false;
+                    startTime = null;
+                    updateReadyButtonUI();
+
+                    document.getElementById("countdownBox").style.display =
+                        "none";
+                    document.getElementById("statusBanner").style.display =
+                        "flex";
+                    document.getElementById("readyBtn").style.display =
+                        "inline-flex";
+
+                    const inp = document.getElementById("typeInput");
+                    inp.value = "";
+                    inp.disabled = true;
+                    inp.placeholder =
+                        "Typing is locked until countdown finishes...";
+                    renderPrompt("");
+                });
+
+                await connection.start();
+                console.log("My FastSocket Connection ID:", connection.connectionId);
+                document.getElementById("connectionStatus").innerHTML = `
+                    <div style="width: 8px; height: 8px; background: #10b981; border-radius: 50%;"></div>
+                    Connected to Hub <span style="color: var(--text-muted); font-size: 11px;">(${connection.connectionId})</span>
+                `;
+                await connection.invoke("GetRoomList");
+            }
+
+            function renderRoomList(rooms) {
+                if (currentRoomName) return; // Don't re-render if inside a room
+                const grid = document.getElementById("roomsGrid");
+                grid.innerHTML = "";
+
+                rooms.forEach((r) => {
+                    const card = document.createElement("div");
+                    card.className = "room-card";
+                    card.onclick = () => joinRoom(r.name);
+
+                    let badgeClass = "badge-waiting";
+                    let badgeText = r.status;
+                    if (r.status === "countdown")
+                        badgeClass = "badge-countdown";
+                    if (r.status === "racing") badgeClass = "badge-racing";
+                    if (r.status === "finished") badgeClass = "badge-finished";
+
+                    card.innerHTML = `
+                    <div class="room-title">
+                        <span># ${escapeHtml(r.name)}</span>
+                        <span class="room-badge ${badgeClass}">${badgeText}</span>
+                    </div>
+                    <div style="font-size:14px; color:var(--text-muted);">
+                        [Players] ${r.racers_count} active racer(s) inside
+                    </div>
+                    <div style="font-size:13px; color:var(--primary); font-weight:600;">
+                        Click to Join Track -&gt;
+                    </div>
+                `;
+                    grid.appendChild(card);
+                });
+            }
+
+            async function joinRoom(roomName) {
+                myName =
+                    document.getElementById("playerNameInput").value.trim() ||
+                    "Racer_1";
+                await connection.invoke("JoinRoom", roomName, myName);
+            }
+
+            async function joinCustomRoom() {
+                const inp = document.getElementById("customRoomInput");
+                const roomName =
+                    inp.value.trim().toLowerCase().replace(/\s+/g, "-") ||
+                    "custom-track";
+                inp.value = "";
+                joinRoom(roomName);
+            }
+
+            async function leaveRoom() {
+                currentRoomName = null;
+                document.getElementById("roomView").style.display = "none";
+                document.getElementById("lobbyView").style.display = "flex";
+                await connection.invoke("GetRoomList");
+            }
+
+            async function toggleMyReady() {
+                isReady = !isReady;
+                updateReadyButtonUI();
+                await connection.invoke("ToggleReady", isReady);
+            }
+
+            function updateReadyButtonUI() {
+                const btn = document.getElementById("readyBtn");
+                if (isReady) {
+                    btn.innerText = "Cancel Ready";
+                    btn.classList.add("unready");
+                } else {
+                    btn.innerText = "I am Ready!";
+                    btn.classList.remove("unready");
+                }
+            }
+
+            async function resetRoom() {
+                await connection.invoke("ResetRoom");
+            }
+
+            function updateRoomStateUI(status, racers) {
+                document.getElementById("roomStatusSub").innerText =
+                    `Track Status: ${status.toUpperCase()}`;
+
+                if (status === "waiting") {
+                    document.getElementById("bannerTitleText").innerText =
+                        "[Status] Waiting for racers to get ready...";
+                    document.getElementById("bannerSubText").innerText =
+                        `Racers ready: ${racers.filter((r) => r.ready).length} / ${racers.length}`;
+                    document.getElementById("readyBtn").style.display =
+                        "inline-flex";
+                }
+
+                renderLeaderboard(racers);
+            }
+
+            function renderLeaderboard(racers) {
+                const board = document.getElementById("leaderboard");
+                board.innerHTML = "";
+                racers
+                    .sort((a, b) => b.progress - a.progress)
+                    .forEach((r) => {
+                        const card = document.createElement("div");
+                        card.className = "racer-card";
+
+                        const readyTag = r.ready
+                            ? `<span class="ready-badge is-ready">[READY]</span>`
+                            : `<span class="ready-badge">[Waiting]</span>`;
+
+                        card.innerHTML = `
+                    <div class="racer-info">
+                        <span style="display:flex; align-items:center; gap:8px;">
+                            [Racer] ${escapeHtml(r.name)} ${raceStatus === "waiting" ? readyTag : ""}
+                        </span>
+                        <span>${r.wpm} WPM (${r.progress}%)</span>
+                    </div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill" style="width: ${r.progress}%;"></div>
+                    </div>
+                `;
+                        board.appendChild(card);
+                    });
+            }
+
+            function renderPrompt(typed) {
+                const area = document.getElementById("promptText");
+                area.innerHTML = "";
+                for (let i = 0; i < targetPrompt.length; i++) {
+                    const span = document.createElement("span");
+                    span.innerText = targetPrompt[i];
+                    if (i < typed.length) {
+                        span.className =
+                            typed[i] === targetPrompt[i]
+                                ? "char correct"
+                                : "char wrong";
+                    } else {
+                        span.className = "char pending";
+                    }
+                    area.appendChild(span);
+                }
+            }
+
+            async function handleTyping() {
+                if (raceStatus !== "racing" || !connection) return;
+                if (!startTime) startTime = Date.now();
+
+                const typed = document.getElementById("typeInput").value;
+                renderPrompt(typed);
+
+                let correctCount = 0;
+                for (
+                    let i = 0;
+                    i < typed.length && i < targetPrompt.length;
+                    i++
+                ) {
+                    if (typed[i] === targetPrompt[i]) correctCount++;
+                }
+
+                const progress = Math.min(
+                    100,
+                    Math.floor((correctCount / targetPrompt.length) * 100),
+                );
+                const elapsedMin = (Date.now() - startTime) / 60000;
+                const wpm =
+                    elapsedMin > 0
+                        ? Math.floor(correctCount / 5 / elapsedMin)
+                        : 0;
+
+                await connection.invoke("UpdateProgress", progress, wpm);
+            }
+
+            function escapeHtml(str) {
+                return str
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;");
+            }
+
+            window.addEventListener("DOMContentLoaded", init);
+        </script>
+    </body>
+</html>
