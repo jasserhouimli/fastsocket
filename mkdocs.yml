@@ -1,0 +1,65 @@
+site_name: FastSocket Documentation
+site_description: High-performance, real-time web communication framework designed for FastAPI, inspired by the SignalR Hub programming model.
+site_author: FastSocket Contributors
+site_url: https://github.com/fastsocket/fastsocket
+repo_name: fastsocket/fastsocket
+repo_url: https://github.com/fastsocket/fastsocket
+
+theme:
+  name: material
+  logo: assets/logo.png
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Overview: index.md
+  - Getting Started: getting-started.md
+  - Architecture & O(1) Design: architecture.md
+  - Guides:
+    - Client Targeting API: targeting-api.md
+    - Authentication & JWTs: authentication-and-jwt.md
+    - Horizontal Scaling (Redis): horizontal-scaling.md
+    - Context & State Management: context-and-state.md
+  - Reference:
+    - JavaScript Client (`HubConnection`): javascript-client.md
+    - Included Examples Walkthrough: examples-guide.md
