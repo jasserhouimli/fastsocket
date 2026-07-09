@@ -4,7 +4,7 @@ FastSocket Transport Protocol
 Defines structures and builders for communication between Client and Server.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 from fastsocket import serializer
 
 

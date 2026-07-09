@@ -7,7 +7,7 @@ targeting API access, and connection lifecycle management.
 
 import asyncio
 import uuid
-from typing import Any, Callable, Optional, Union
+from typing import Any, Callable, Dict, Optional, Union
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastsocket import auth, protocol
 from fastsocket.clients import HubClients

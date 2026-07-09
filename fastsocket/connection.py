@@ -5,7 +5,7 @@ Represents an active WebSocket connection with associated state (user_id, groups
 """
 
 import time
-from typing import Any, Optional, Set
+from typing import Any, Dict, Optional, Set
 
 from fastapi import WebSocket
 

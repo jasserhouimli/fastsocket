@@ -72,3 +72,4 @@ Thumbs.db
 .agents/
 *.log
 scratch/
+site/

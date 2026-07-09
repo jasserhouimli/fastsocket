@@ -1,7 +1,7 @@
 site_name: FastSocket Documentation
 site_description: High-performance, real-time web communication framework designed for FastAPI, inspired by the SignalR Hub programming model.
 site_author: FastSocket Contributors
-site_url: https://github.com/fastsocket/fastsocket
+site_url: https://fastsocket.github.io/fastsocket/
 repo_name: fastsocket/fastsocket
 repo_url: https://github.com/fastsocket/fastsocket
 
