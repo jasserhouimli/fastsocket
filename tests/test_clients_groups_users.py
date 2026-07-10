@@ -4,6 +4,7 @@ from fastsocket.connection import Connection
 from fastsocket.manager import ConnectionManager
 from fastsocket.clients import HubClients
 from fastsocket import serializer
+from fastsocket.protocol import MessageType
 
 
 class MockWebSocket:
@@ -69,29 +70,36 @@ async def test_clients_targeting(manager):
 
     clients = HubClients(manager)
 
-    # Test .all
-    await clients.all.send_async("Broadcast", "Hello All")
-    assert ws1.sent_messages[-1]["event"] == "Broadcast"
-    assert ws2.sent_messages[-1]["event"] == "Broadcast"
-    assert ws3.sent_messages[-1]["event"] == "Broadcast"
+    # Test .all.send(target, *args)
+    await clients.all.send("Broadcast", "Hello All")
+    assert ws1.sent_messages[-1]["type"] == MessageType.INVOCATION
+    assert ws1.sent_messages[-1]["target"] == "Broadcast"
+    assert ws2.sent_messages[-1]["target"] == "Broadcast"
+    assert ws3.sent_messages[-1]["target"] == "Broadcast"
 
-    # Test .group("general")
-    await clients.group("general").send_async("GroupMsg", "Hello Group")
-    assert ws1.sent_messages[-1]["event"] == "GroupMsg"
-    assert ws2.sent_messages[-1]["event"] == "GroupMsg"
-    assert ws3.sent_messages[-1]["event"] != "GroupMsg"
+    # Test .group("general").send(target, *args)
+    await clients.group("general").send("GroupMsg", "Hello Group")
+    assert ws1.sent_messages[-1]["target"] == "GroupMsg"
+    assert ws2.sent_messages[-1]["target"] == "GroupMsg"
+    assert ws3.sent_messages[-1]["target"] != "GroupMsg"
 
-    # Test .user("u3")
-    await clients.user("u3").send_async("UserMsg", "Hello u3")
-    assert ws3.sent_messages[-1]["event"] == "UserMsg"
+    # Test .user("u3").send(target, *args)
+    await clients.user("u3").send("UserMsg", "Hello u3")
+    assert ws3.sent_messages[-1]["target"] == "UserMsg"
 
     # Test .caller and .others when bound
     bound_clients = clients.bind(c1)
-    await bound_clients.caller.send_async("CallerMsg", "Secret")
-    assert ws1.sent_messages[-1]["event"] == "CallerMsg"
-    assert ws2.sent_messages[-1]["event"] != "CallerMsg"
+    await bound_clients.caller.send("CallerMsg", "Secret")
+    assert ws1.sent_messages[-1]["target"] == "CallerMsg"
+    assert ws2.sent_messages[-1]["target"] != "CallerMsg"
 
-    await bound_clients.others.send_async("OthersMsg", "Hey Others")
-    assert ws1.sent_messages[-1]["event"] != "OthersMsg"
-    assert ws2.sent_messages[-1]["event"] == "OthersMsg"
-    assert ws3.sent_messages[-1]["event"] == "OthersMsg"
+    await bound_clients.others.send("OthersMsg", "Hey Others")
+    assert ws1.sent_messages[-1]["target"] != "OthersMsg"
+    assert ws2.sent_messages[-1]["target"] == "OthersMsg"
+    assert ws3.sent_messages[-1]["target"] == "OthersMsg"
+
+    # Test new targeting methods: .others_in_group and .group_except
+    await bound_clients.others_in_group("general").send("GroupOthers", "Hey group mates")
+    assert ws1.sent_messages[-1]["target"] != "GroupOthers"  # c1 is caller
+    assert ws2.sent_messages[-1]["target"] == "GroupOthers"  # c2 is in general
+    assert ws3.sent_messages[-1]["target"] != "GroupOthers"  # c3 is not in general

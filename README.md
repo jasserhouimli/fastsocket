@@ -192,14 +192,16 @@ When any node calls `chat.clients.group("general").send_async(...)`, the payload
 
 ## Included Reference Applications
 
-FastSocket includes three production-grade example applications inside the `examples/` directory:
+FastSocket includes four production-grade example applications inside the `examples/` directory:
 
-1. **Multi-Room Chat Application (`examples/chat/`)**: Demonstrates room switching (`ctx.leave` and `ctx.join`), live typing indicators (`clients.others`), online member counts, and persistent display names (`ctx.items`).
-   - Run: `python -m uvicorn examples.chat.app:app --port 8000 --reload`
-2. **Enterprise Control Center & Notifications (`examples/notifications/`)**: Demonstrates SignalR-style targeting (`clients.all` vs `clients.user(id)`), severity-based UI theming (`info`, `success`, `warning`, `error`), and live user list synchronization.
-   - Run: `python -m uvicorn examples.notifications.app:app --port 8001 --reload`
-3. **Multiplayer Typing Race Game (`examples/typing_race/`)**: Demonstrates custom game rooms (`#championship-final`), synchronized server-side countdown timers (`asyncio.create_task`), live WPM progress bar calculations, and rematch reset loops.
-   - Run: `python -m uvicorn examples.typing_race.app:app --port 8002 --reload`
+1. **SignalR JWT & Cookie Authentication Hub (`examples/jwt_chat/`)**: The flagship example showcasing built-in declarative `JwtAuth` (`cookie_name`, `header_name`, `query_param`), SignalR handshake wire protocol inspector, `@hub.on_connected` / `@hub.on_disconnected` hooks, role checks (`ctx.claims.get("role")`), and a stunning dark-mode SPA with multi-room chat & RPC completion diagnostics.
+   - Run: `python -m uvicorn examples.jwt_chat.app:app --port 8000 --reload`
+2. **Multi-Room Chat Application (`examples/chat/`)**: Demonstrates basic room switching (`ctx.leave` and `ctx.join`), live typing indicators (`clients.others`), online member counts, and persistent display names (`ctx.items`).
+   - Run: `python -m uvicorn examples.chat.app:app --port 8001 --reload`
+3. **Enterprise Control Center & Notifications (`examples/notifications/`)**: Demonstrates SignalR-style targeting (`clients.all` vs `clients.user(id)`), severity-based UI theming (`info`, `success`, `warning`, `error`), and live user list synchronization.
+   - Run: `python -m uvicorn examples.notifications.app:app --port 8002 --reload`
+4. **Multiplayer Typing Race Game (`examples/typing_race/`)**: Demonstrates custom game rooms (`#championship-final`), synchronized server-side countdown timers (`asyncio.create_task`), live WPM progress bar calculations, and rematch reset loops.
+   - Run: `python -m uvicorn examples.typing_race.app:app --port 8003 --reload`
 
 ---
 

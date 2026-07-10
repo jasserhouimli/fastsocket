@@ -4,18 +4,19 @@ FastSocket Dispatcher
 Responsible for:
 - O(1) method lookup
 - Argument binding (via routing.py)
-- Dependency injection (via dependency.py)
-- Validation
+- Dependency injection (via routing.py)
 - Middleware and handler execution
 """
 
 import asyncio
 import inspect
+import logging
 from typing import Any, Callable, Dict, List, Optional, Union
 from fastsocket.context import Context, AbortInvocation
-from fastsocket.dependency import resolve_dependencies_for_func
-from fastsocket.routing import MethodSignature
+from fastsocket.routing import resolve_dependencies_for_func, MethodSignature
 from fastsocket import protocol
+
+logger = logging.getLogger("fastsocket.dispatcher")
 
 
 class Dispatcher:
@@ -35,7 +36,6 @@ class Dispatcher:
         ctx: Context,
         method_name: str,
         arguments: Union[List[Any], Dict[str, Any]],
-        kwargs: Optional[Dict[str, Any]] = None
     ) -> Any:
         """
         Execute a registered Hub method directly, resolving dependencies and binding arguments.
@@ -43,13 +43,6 @@ class Dispatcher:
         ms = self.get_method(method_name)
         if not ms:
             raise ValueError(f"Hub method '{method_name}' not found")
-
-        # Combine arguments and kwargs if kwargs were passed
-        if kwargs and isinstance(arguments, dict):
-            arguments.update(kwargs)
-        elif kwargs and isinstance(arguments, list):
-            # Convert list to positional + kwargs handling inside bind_arguments if needed, or pass dict
-            pass
 
         # Resolve FastAPI Depends() injections
         injected_deps = await resolve_dependencies_for_func(ms.func, ctx)
@@ -65,14 +58,15 @@ class Dispatcher:
 
     async def dispatch(self, ctx: Context, message: Dict[str, Any]) -> Any:
         """
-        Dispatch an incoming client invoke request through middleware chain and method execution.
+        Dispatch an incoming client Invocation through middleware chain and method execution.
+        Uses SignalR field names: 'target' for method, 'invocationId' for correlation.
         """
-        method_name = message.get("method", "")
+        target = message.get("target", "")
         arguments = message.get("arguments", [])
-        invocation_id = message.get("invocation_id")
+        invocation_id = message.get("invocationId")
 
         async def final_handler(c: Context) -> Any:
-            return await self.invoke_method(c, method_name, arguments)
+            return await self.invoke_method(c, target, arguments)
 
         try:
             pipeline = getattr(ctx.hub, "middleware_pipeline", None)
@@ -81,18 +75,23 @@ class Dispatcher:
             else:
                 result = await final_handler(ctx)
 
-            # If client requested a response or ACK with invocation_id, send result
+            # If client requested a response with invocationId, send Completion
             if invocation_id is not None:
-                await ctx.connection.send_json(protocol.create_result(invocation_id, result))
+                await ctx.connection.send_json(protocol.create_completion(invocation_id, result=result))
             return result
         except AbortInvocation as abort_exc:
             # Invocation aborted via ctx.abort()
             if invocation_id is not None:
-                await ctx.connection.send_json(protocol.create_error(f"Aborted: {abort_exc.reason}", invocation_id))
+                await ctx.connection.send_json(
+                    protocol.create_completion(invocation_id, error=f"Aborted: {abort_exc.reason}")
+                )
             if abort_exc.reason and "disconnect" in abort_exc.reason.lower():
                 await ctx.connection.close(code=1008, reason=abort_exc.reason)
             return None
         except Exception as exc:
+            logger.exception(f"Error dispatching method '{target}': {exc}")
             if invocation_id is not None:
-                await ctx.connection.send_json(protocol.create_error(str(exc), invocation_id))
+                await ctx.connection.send_json(
+                    protocol.create_completion(invocation_id, error=str(exc))
+                )
             raise

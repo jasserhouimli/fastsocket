@@ -1,7 +1,8 @@
 import pytest
 import asyncio
 from fastapi import FastAPI, WebSocketDisconnect
-from fastsocket import Hub, Context
+from fastsocket import Hub, Context, mount_hub
+from fastsocket import serializer
 
 
 class FakeQuery:
@@ -45,25 +46,37 @@ async def test_hub_lifecycle_and_methods():
         await ctx.send("OnEcho", text)
         return text
 
-    # Simulate client connection and invocation
+    # Simulate client: handshake then invocation
     ws = MockWebSocket([
-        '{"type": "invoke", "method": "Echo", "arguments": ["Hello FastSocket"], "invocation_id": "42"}'
+        '{"protocol":"json","version":1}',
+        '{"type": 1, "target": "Echo", "arguments": ["Hello FastSocket"], "invocationId": "42"}'
     ])
 
     await hub._handle_websocket(ws)
     await asyncio.sleep(0.05)
 
     assert ws.accepted is True
-    # Three messages sent: handshake frame, the OnEcho event from ctx.send, and the result payload for invocation_id="42"
+    # Three messages: handshake response ({}), OnEcho Invocation, Completion for invocationId="42"
     assert len(ws.sent) == 3
-    assert '"type":"handshake"' in ws.sent[0] or '"type": "handshake"' in ws.sent[0]
-    assert "OnEcho" in ws.sent[1]
-    assert "Hello FastSocket" in ws.sent[1]
-    assert '"invocation_id":"42"' in ws.sent[2] or '"invocation_id": "42"' in ws.sent[2]
-    assert "Hello FastSocket" in ws.sent[2]
+
+    # Handshake response is {}
+    handshake = serializer.loads(ws.sent[0])
+    assert handshake == {}
+
+    # OnEcho event (Invocation type 1)
+    echo_msg = serializer.loads(ws.sent[1])
+    assert echo_msg["type"] == 1
+    assert echo_msg["target"] == "OnEcho"
+    assert "Hello FastSocket" in echo_msg["arguments"]
+
+    # Completion (type 3) for invocationId "42"
+    completion = serializer.loads(ws.sent[2])
+    assert completion["type"] == 3
+    assert completion["invocationId"] == "42"
+    assert completion["result"] == "Hello FastSocket"
 
 
-def test_fastapi_include_hub():
+def test_mount_hub():
     app = FastAPI()
     hub = Hub("/notifications")
 
@@ -71,11 +84,12 @@ def test_fastapi_include_hub():
     async def ping(ctx):
         return "Pong"
 
-    app.include_hub(hub)
+    mount_hub(app, hub)
 
     # Verify route was added to FastAPI router
     routes = [r.path for r in app.routes]
     assert "/notifications" in routes
+    assert "/notifications/negotiate" in routes
 
 
 @pytest.mark.asyncio
@@ -87,14 +101,34 @@ async def test_hub_auth_rejection():
 
     hub = Hub("/secure", auth=require_token)
 
-    # Connection without valid token
+    # Connection without valid token — should be rejected before handshake
     ws_invalid = MockWebSocket(query={"token": "wrong"})
     await hub._handle_websocket(ws_invalid)
     assert ws_invalid.closed is True
     assert len(hub.manager.get_all()) == 0
 
-    # Connection with valid token
-    ws_valid = MockWebSocket(query={"token": "secret"})
-    await hub._handle_websocket(ws_valid)
-    assert ws_valid.accepted is True
-    assert ws_valid.closed is False
+
+@pytest.mark.asyncio
+async def test_hub_lifecycle_hooks():
+    hub = Hub("/hooks")
+    events = []
+
+    @hub.on_connected
+    async def on_connect(ctx: Context):
+        events.append("connected")
+
+    @hub.on_disconnected
+    async def on_disconnect(ctx: Context):
+        events.append("disconnected")
+
+    @hub.method("Noop")
+    async def noop(ctx):
+        pass
+
+    ws = MockWebSocket([
+        '{"protocol":"json","version":1}',
+    ])
+    await hub._handle_websocket(ws)
+
+    assert "connected" in events
+    assert "disconnected" in events

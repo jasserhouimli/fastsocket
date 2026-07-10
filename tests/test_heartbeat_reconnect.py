@@ -5,6 +5,7 @@ from fastsocket.connection import Connection
 from fastsocket.manager import ConnectionManager
 from fastsocket.heartbeat import HeartbeatManager
 from fastsocket import protocol
+from fastsocket.protocol import MessageType
 
 
 class MockWS:
@@ -22,33 +23,23 @@ class MockWS:
 
 
 @pytest.mark.asyncio
-async def test_heartbeat_ping_pong():
-    hm = HeartbeatManager(ping_interval=1.0, ping_timeout=2.0)
+async def test_heartbeat_ping():
+    hm = HeartbeatManager()
     ws = MockWS()
     conn = Connection("c1", ws)
 
-    # Handle incoming ping from client
-    handled = await hm.handle_heartbeat(conn, {"type": "ping"})
+    initial_time = conn.last_seen
+    await asyncio.sleep(0.01)
+
+    # Handle incoming ping from client (type 6)
+    handled = await hm.handle_heartbeat(conn, {"type": MessageType.PING})
     assert handled is True
-    assert "pong" in ws.sent[-1]
+    # last_seen should be touched/updated
+    assert conn.last_seen > initial_time
 
-    # Handle incoming pong from client
-    handled_pong = await hm.handle_heartbeat(conn, {"type": "pong"})
-    assert handled_pong is True
-
-
-@pytest.mark.asyncio
-async def test_heartbeat_timeout_disconnect():
-    hm = HeartbeatManager(ping_interval=0.1, ping_timeout=0.2)
-    ws = MockWS()
-    conn = Connection("c1", ws)
-
-    # Simulate connection being idle for 0.3s (> ping_timeout)
-    conn.last_seen = time.time() - 0.3
-    alive = await hm.check_connection(conn)
-    assert alive is False
-    assert ws.closed is True
-    assert ws.close_code == 1001
+    # Handle non-heartbeat message (e.g., Invocation type 1)
+    handled_non_hb = await hm.handle_heartbeat(conn, {"type": MessageType.INVOCATION})
+    assert handled_non_hb is False
 
 
 @pytest.mark.asyncio

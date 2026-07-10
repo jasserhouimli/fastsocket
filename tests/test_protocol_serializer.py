@@ -1,6 +1,7 @@
 import pytest
-from fastsocket import serializer, protocol
-from fastsocket.protocol import ProtocolType
+from fastsocket import serializer
+from fastsocket import protocol
+from fastsocket.protocol import MessageType
 
 
 def test_serializer_dumps_loads():
@@ -18,33 +19,71 @@ def test_serializer_dumps_bytes():
     assert serializer.loads(raw_bytes) == data
 
 
-def test_protocol_create_event():
-    event = protocol.create_event("ReceiveMessage", [{"user": "Ahmed", "text": "Hi"}])
-    assert event["type"] == ProtocolType.EVENT
-    assert event["event"] == "ReceiveMessage"
-    assert len(event["arguments"]) == 1
-    assert event["arguments"][0]["user"] == "Ahmed"
+def test_protocol_create_invocation():
+    inv = protocol.create_invocation("ReceiveMessage", [{"user": "Ahmed", "text": "Hi"}])
+    assert inv["type"] == MessageType.INVOCATION
+    assert inv["target"] == "ReceiveMessage"
+    assert len(inv["arguments"]) == 1
+    assert inv["arguments"][0]["user"] == "Ahmed"
+    assert "invocationId" not in inv  # fire-and-forget
 
 
-def test_protocol_create_ping_pong():
-    assert protocol.create_ping() == {"type": ProtocolType.PING}
-    assert protocol.create_pong() == {"type": ProtocolType.PONG}
+def test_protocol_create_invocation_with_id():
+    inv = protocol.create_invocation("SendMessage", ["hello"], invocation_id="abc123")
+    assert inv["invocationId"] == "abc123"
+    assert inv["type"] == MessageType.INVOCATION
 
 
-def test_protocol_create_result_error():
-    res = protocol.create_result("123", {"status": "ok"})
-    assert res == {"type": ProtocolType.RESULT, "invocation_id": "123", "result": {"status": "ok"}}
+def test_protocol_create_ping():
+    assert protocol.create_ping() == {"type": MessageType.PING}
 
-    err = protocol.create_error("Bad room", "123")
-    assert err == {"type": ProtocolType.ERROR, "error": "Bad room", "invocation_id": "123"}
+
+def test_protocol_create_close():
+    close = protocol.create_close()
+    assert close == {"type": MessageType.CLOSE}
+
+    close_err = protocol.create_close(error="Server restarting", allow_reconnect=True)
+    assert close_err["error"] == "Server restarting"
+    assert close_err["allowReconnect"] is True
+
+
+def test_protocol_create_completion():
+    # Success with result
+    comp = protocol.create_completion("123", result={"status": "ok"})
+    assert comp == {
+        "type": MessageType.COMPLETION,
+        "invocationId": "123",
+        "result": {"status": "ok"}
+    }
+
+    # Error
+    comp_err = protocol.create_completion("123", error="Bad room")
+    assert comp_err == {
+        "type": MessageType.COMPLETION,
+        "invocationId": "123",
+        "error": "Bad room"
+    }
+
+    # No result, no error
+    comp_void = protocol.create_completion("123")
+    assert comp_void == {
+        "type": MessageType.COMPLETION,
+        "invocationId": "123"
+    }
 
 
 def test_parse_message_valid():
-    raw = '{"type": "invoke", "method": "SendMessage", "arguments": ["general", "Hello"]}'
+    raw = '{"type": 1, "target": "SendMessage", "arguments": ["general", "Hello"]}'
     msg = protocol.parse_message(raw)
-    assert msg["type"] == ProtocolType.INVOKE
-    assert msg["method"] == "SendMessage"
+    assert msg["type"] == MessageType.INVOCATION
+    assert msg["target"] == "SendMessage"
     assert msg["arguments"] == ["general", "Hello"]
+
+
+def test_parse_message_ping():
+    raw = '{"type": 6}'
+    msg = protocol.parse_message(raw)
+    assert msg["type"] == MessageType.PING
 
 
 def test_parse_message_invalid():
@@ -55,7 +94,7 @@ def test_parse_message_invalid():
         protocol.parse_message('["not", "an", "object"]')
 
     with pytest.raises(ValueError, match="Missing 'type' in payload"):
-        protocol.parse_message('{"method": "SendMessage"}')
+        protocol.parse_message('{"target": "SendMessage"}')
 
-    with pytest.raises(ValueError, match="Invoke payload missing 'method'"):
-        protocol.parse_message('{"type": "invoke", "arguments": []}')
+    with pytest.raises(ValueError, match="Invocation message missing 'target'"):
+        protocol.parse_message('{"type": 1, "arguments": []}')

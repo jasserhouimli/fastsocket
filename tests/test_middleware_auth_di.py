@@ -1,8 +1,10 @@
 import pytest
-import asyncio
-from fastsocket import Hub, Context, Depends, AbortInvocation
+import time
+from fastsocket import Hub, Context, Depends, AbortInvocation, JwtAuth
 from fastsocket.connection import Connection
 from fastsocket.serializer import HAS_PYDANTIC, BaseModel
+from fastsocket.auth import resolve_authentication
+from fastsocket.protocol import MessageType
 
 
 class BookRequest(BaseModel):
@@ -75,7 +77,7 @@ async def test_middleware_chain():
     conn = Connection("c1", MockWS())
     ctx = Context(conn, hub)
 
-    res = await hub.dispatcher.dispatch(ctx, {"type": "invoke", "method": "Action", "invocation_id": "1"})
+    res = await hub.dispatcher.dispatch(ctx, {"type": MessageType.INVOCATION, "target": "Action", "invocationId": "1"})
     assert res == "admin"
     assert log_order == ["mw1_before", "mw2_before", "handler", "mw1_after"]
 
@@ -85,7 +87,7 @@ async def test_middleware_abort():
     hub = Hub("/secure")
 
     async def auth_check(ctx, next_handler):
-        if not ctx.user:
+        if not ctx.user_id:
             ctx.abort("Not logged in")
         return await next_handler(ctx)
 
@@ -104,6 +106,56 @@ async def test_middleware_abort():
     conn = Connection("c1", ws, user_id=None)
     ctx = Context(conn, hub)
 
-    res = await hub.dispatcher.dispatch(ctx, {"type": "invoke", "method": "SecretData", "invocation_id": "99"})
+    res = await hub.dispatcher.dispatch(ctx, {"type": MessageType.INVOCATION, "target": "SecretData", "invocationId": "99"})
     assert res is None
     assert "Not logged in" in ws.messages[0]
+
+
+class FakeQuery:
+    def __init__(self, data=None): self.data = data or {}
+    def get(self, k): return self.data.get(k)
+
+
+class MockWebSocketForAuth:
+    def __init__(self, query=None, headers=None, cookies=None):
+        self.query_params = FakeQuery(query)
+        self.headers = headers or {}
+        self.cookies = cookies or {}
+
+
+@pytest.mark.asyncio
+async def test_jwt_auth():
+    import jwt as pyjwt
+    secret = "my-secret-key-12345-with-at-least-32-bytes-long"
+    jwt_auth = JwtAuth(secret=secret, cookie_name="session_token", claims_key="sub")
+
+    # 1. Test token from query param
+    payload = {"sub": "user_query_123", "role": "editor", "exp": int(time.time()) + 3600}
+    token_query = pyjwt.encode(payload, secret, algorithm="HS256")
+    ws_query = MockWebSocketForAuth(query={"token": token_query})
+
+    auth_res = await resolve_authentication(ws_query, jwt_auth)
+    assert auth_res["user_id"] == "user_query_123"
+    assert auth_res["claims"]["role"] == "editor"
+
+    # 2. Test token from Authorization Bearer header
+    token_header = pyjwt.encode({"sub": "user_header_456"}, secret, algorithm="HS256")
+    ws_header = MockWebSocketForAuth(headers={"authorization": f"Bearer {token_header}"})
+
+    auth_res_header = await resolve_authentication(ws_header, jwt_auth)
+    assert auth_res_header["user_id"] == "user_header_456"
+
+    # 3. Test token from cookies
+    token_cookie = pyjwt.encode({"sub": "user_cookie_789", "email": "test@example.com"}, secret, algorithm="HS256")
+    ws_cookie = MockWebSocketForAuth(cookies={"session_token": token_cookie})
+
+    auth_res_cookie = await resolve_authentication(ws_cookie, jwt_auth)
+    assert auth_res_cookie["user_id"] == "user_cookie_789"
+    assert auth_res_cookie["claims"]["email"] == "test@example.com"
+
+    # 4. Test expired token
+    token_expired = pyjwt.encode({"sub": "old_user", "exp": int(time.time()) - 10}, secret, algorithm="HS256")
+    ws_expired = MockWebSocketForAuth(query={"token": token_expired})
+
+    with pytest.raises(ValueError, match="Token has expired"):
+        await resolve_authentication(ws_expired, jwt_auth)

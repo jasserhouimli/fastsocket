@@ -16,11 +16,11 @@ from typing import Any, Dict
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
-from fastsocket import Context, Hub
+from fastsocket import Context, Hub, mount_hub
 
 app = FastAPI(title="FastSocket Advanced Typing Race Hub")
 race = Hub("/race")
-app.include_hub(race)
+mount_hub(app, race)
 
 # Global room state dictionary
 ROOMS: Dict[str, Dict[str, Any]] = {
@@ -82,7 +82,7 @@ async def join_room(ctx: Context, room_name: str, player_name: str):
     if old_room and old_room in ROOMS:
         await ctx.leave(old_room)
         ROOMS[old_room]["racers"].pop(ctx.connection.id, None)
-        await race.clients.group(old_room).send_async(
+        await race.clients.group(old_room).send(
             "RoomStateUpdated",
             {
                 "room": old_room,
@@ -118,7 +118,7 @@ async def join_room(ctx: Context, room_name: str, player_name: str):
     )
 
     # Broadcast updated room state to all players in the room
-    await race.clients.group(room_name).send_async(
+    await race.clients.group(room_name).send(
         "RoomStateUpdated",
         {
             "room": room_name,
@@ -128,7 +128,7 @@ async def join_room(ctx: Context, room_name: str, player_name: str):
     )
 
     # Broadcast updated room lobby summary to all connected clients
-    await race.clients.all.send_async("RoomListUpdated", get_rooms_summary())
+    await race.clients.all.send("RoomListUpdated", get_rooms_summary())
     return {"status": "joined", "room": room_name}
 
 
@@ -158,7 +158,7 @@ async def toggle_ready(ctx: Context, is_ready: bool):
     if ctx.connection.id in room["racers"]:
         room["racers"][ctx.connection.id]["ready"] = is_ready
 
-        await race.clients.group(room_name).send_async(
+        await race.clients.group(room_name).send(
             "RoomStateUpdated",
             {
                 "room": room_name,
@@ -186,7 +186,7 @@ async def run_countdown_and_start(room_name: str):
         return
 
     room["status"] = "countdown"
-    await race.clients.group(room_name).send_async(
+    await race.clients.group(room_name).send(
         "RoomStateUpdated",
         {
             "room": room_name,
@@ -199,7 +199,7 @@ async def run_countdown_and_start(room_name: str):
     for count in range(5, 0, -1):
         if room["status"] != "countdown":
             return
-        await race.clients.group(room_name).send_async(
+        await race.clients.group(room_name).send(
             "CountdownTick", {"count": count}
         )
         await asyncio.sleep(1.0)
@@ -207,13 +207,13 @@ async def run_countdown_and_start(room_name: str):
     # Start race!
     if room["status"] == "countdown":
         room["status"] = "racing"
-        await race.clients.group(room_name).send_async(
+        await race.clients.group(room_name).send(
             "CountdownTick", {"count": "GO!"}
         )
-        await race.clients.group(room_name).send_async(
+        await race.clients.group(room_name).send(
             "RaceStarted", {"room": room_name, "prompt": room["prompt"]}
         )
-        await race.clients.all.send_async("RoomListUpdated", get_rooms_summary())
+        await race.clients.all.send("RoomListUpdated", get_rooms_summary())
 
 
 @race.method("UpdateProgress")
@@ -228,7 +228,7 @@ async def update_progress(ctx: Context, progress: int, wpm: int):
         racer["progress"] = progress
         racer["wpm"] = wpm
 
-        await race.clients.group(room_name).send_async(
+        await race.clients.group(room_name).send(
             "RoomStateUpdated",
             {
                 "room": room_name,
@@ -240,10 +240,10 @@ async def update_progress(ctx: Context, progress: int, wpm: int):
         if progress >= 100:
             room["status"] = "finished"
             winner_name = racer["name"]
-            await race.clients.group(room_name).send_async(
+            await race.clients.group(room_name).send(
                 "RaceFinished", {"winner": winner_name, "wpm": wpm}
             )
-            await race.clients.all.send_async("RoomListUpdated", get_rooms_summary())
+            await race.clients.all.send("RoomListUpdated", get_rooms_summary())
 
     return {"status": "progress updated"}
 
@@ -261,7 +261,7 @@ async def reset_room(ctx: Context):
         r["progress"] = 0
         r["wpm"] = 0
 
-    await race.clients.group(room_name).send_async(
+    await race.clients.group(room_name).send(
         "RoomStateUpdated",
         {
             "room": room_name,
@@ -269,8 +269,8 @@ async def reset_room(ctx: Context):
             "racers": list(room["racers"].values()),
         },
     )
-    await race.clients.group(room_name).send_async("RoomReset", {})
-    await race.clients.all.send_async("RoomListUpdated", get_rooms_summary())
+    await race.clients.group(room_name).send("RoomReset", {})
+    await race.clients.all.send("RoomListUpdated", get_rooms_summary())
     return {"status": "reset"}
 
 

@@ -7,11 +7,11 @@ Run with: uvicorn examples.notifications.app:app --reload --port 8001
 import os
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
-from fastsocket import Hub, Context
+from fastsocket import Hub, Context, mount_hub
 
 app = FastAPI(title="FastSocket Notifications Hub")
 notifications = Hub("/notifications")
-app.include_hub(notifications)
+mount_hub(app, notifications)
 
 # Track connected users
 ACTIVE_USERS = set()
@@ -21,17 +21,17 @@ ACTIVE_USERS = set()
 async def register_user(ctx: Context, user_id: str):
     # Bind user ID to connection for targeting
     ctx.connection.user_id = user_id
-    notifications.manager.users.add(ctx.connection, user_id)
+    notifications.manager.users.add_connection(ctx.connection)
     ACTIVE_USERS.add(user_id)
 
     # Broadcast updated user list to admins/all
-    await notifications.clients.all.send_async("ActiveUsersList", list(ACTIVE_USERS))
+    await notifications.clients.all.send("ActiveUsersList", list(ACTIVE_USERS))
     return {"status": "registered", "user_id": user_id}
 
 
 @notifications.method("BroadcastNotification")
 async def broadcast_notification(ctx: Context, title: str, body: str, severity: str = "info"):
-    await notifications.clients.all.send_async("ReceiveNotification", {
+    await notifications.clients.all.send("ReceiveNotification", {
         "title": title,
         "body": body,
         "severity": severity,
@@ -42,7 +42,7 @@ async def broadcast_notification(ctx: Context, title: str, body: str, severity: 
 
 @notifications.method("SendTargetedNotification")
 async def send_targeted_notification(ctx: Context, target_user_id: str, title: str, body: str, severity: str = "warning"):
-    await notifications.clients.user(target_user_id).send_async("ReceiveNotification", {
+    await notifications.clients.user(target_user_id).send("ReceiveNotification", {
         "title": title,
         "body": body,
         "severity": severity,

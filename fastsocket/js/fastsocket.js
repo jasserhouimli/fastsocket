@@ -1,8 +1,9 @@
 /**
  * FastSocket JavaScript Client
- * 
- * SignalR-inspired, high-performance real-time client for browser and Node.js.
- * Features automatic reconnect with exponential backoff, ping/pong heartbeats, and typed invocations.
+ *
+ * SignalR-aligned real-time client for browser and Node.js.
+ * Features automatic reconnect with exponential backoff, keep-alive pings,
+ * and typed method invocations with the SignalR Hub Protocol.
  */
 
 class HubConnection {
@@ -12,19 +13,24 @@ class HubConnection {
      * @param {Object} options - Configuration options
      * @param {boolean} [options.reconnect=true] - Enable automatic reconnect
      * @param {number} [options.pingInterval=15000] - Ping interval in milliseconds
-     * @param {string|Function} [options.token] - Authentication token or getter function
+     * @param {string|Function} [options.token] - JWT token or async getter function
+     * @param {boolean} [options.withCredentials=false] - Send cookies with connection (for cookie-based JWT)
      * @param {Function} [options.WebSocket] - Custom WebSocket constructor (useful in Node.js)
+     * @param {number} [options.invocationTimeout=30000] - Timeout for invoke() calls in ms
+     * @param {number} [options.maxReconnectAttempts=Infinity] - Max reconnect attempts
      */
     constructor(url, options = {}) {
         this.url = url;
         this.options = Object.assign({
             reconnect: true,
             pingInterval: 15000,
-            maxReconnectAttempts: Infinity
+            invocationTimeout: 30000,
+            maxReconnectAttempts: Infinity,
+            withCredentials: false
         }, options);
 
         this.socket = null;
-        this.connectionId = options.connectionId || this._generateId();
+        this.connectionId = null;
         this._handlers = {};
         this._pendingInvocations = {};
         this._pingTimer = null;
@@ -34,18 +40,38 @@ class HubConnection {
         this._connected = false;
         this._joinedGroups = new Set();
         this._handshakeResolve = null;
+        this._handshakeReject = null;
+
+        // Lifecycle event callbacks
+        this._onClose = null;
+        this._onReconnecting = null;
+        this._onReconnected = null;
     }
 
+    // --- Lifecycle Events ---
+
     /**
-     * Generate a unique connection ID.
-     * @private
+     * Register a callback for when the connection is closed.
+     * @param {Function} callback - Called with (error?: Error)
      */
-    _generateId() {
-        return "fs_" + Math.random().toString(36).substring(2, 11) + "_" + Date.now().toString(36);
-    }
+    onClose(callback) { this._onClose = callback; return this; }
 
     /**
-     * Start the WebSocket connection.
+     * Register a callback for when reconnection starts.
+     * @param {Function} callback - Called with (attempt: number)
+     */
+    onReconnecting(callback) { this._onReconnecting = callback; return this; }
+
+    /**
+     * Register a callback for when reconnection succeeds.
+     * @param {Function} callback - Called with (connectionId: string)
+     */
+    onReconnected(callback) { this._onReconnected = callback; return this; }
+
+    // --- Connection Management ---
+
+    /**
+     * Start the WebSocket connection and perform the SignalR handshake.
      * @returns {Promise<void>}
      */
     async start() {
@@ -61,25 +87,49 @@ class HubConnection {
                 const socket = new WS(wsUrl);
                 this.socket = socket;
 
+                const handshakeTimeout = setTimeout(() => {
+                    if (this._handshakeReject) {
+                        this._handshakeReject(new Error("Handshake timed out after 5 seconds"));
+                        this._handshakeResolve = null;
+                        this._handshakeReject = null;
+                    }
+                }, 5000);
+
                 const onOpen = () => {
-                    this._connected = true;
-                    this._reconnectAttempt = 0;
-                    this._startPingLoop();
                     socket.removeEventListener("open", onOpen);
                     socket.removeEventListener("error", onError);
-                    
-                    this._handshakeResolve = resolve;
-                    setTimeout(() => {
-                        if (this._handshakeResolve) {
-                            this._handshakeResolve();
-                            this._handshakeResolve = null;
+
+                    // Send SignalR handshake request
+                    try {
+                        socket.send(JSON.stringify({ protocol: "json", version: 1 }));
+                    } catch (err) {
+                        clearTimeout(handshakeTimeout);
+                        reject(err);
+                        return;
+                    }
+
+                    this._handshakeResolve = () => {
+                        clearTimeout(handshakeTimeout);
+                        this._connected = true;
+                        this._reconnectAttempt = 0;
+                        this._startPingLoop();
+
+                        if (this._reconnectAttempt === 0 && this._onReconnected) {
+                            // Only fire on actual reconnects, not first connect
                         }
-                    }, 1000);
+
+                        resolve();
+                    };
+                    this._handshakeReject = (err) => {
+                        clearTimeout(handshakeTimeout);
+                        reject(err);
+                    };
                 };
 
                 const onError = (err) => {
                     socket.removeEventListener("open", onOpen);
                     socket.removeEventListener("error", onError);
+                    clearTimeout(handshakeTimeout);
                     reject(err || new Error("Failed to connect to FastSocket Hub"));
                 };
 
@@ -94,7 +144,7 @@ class HubConnection {
     }
 
     /**
-     * Stop the WebSocket connection and cancel reconnect loops.
+     * Stop the connection gracefully.
      * @returns {Promise<void>}
      */
     async stop() {
@@ -113,37 +163,39 @@ class HubConnection {
         if (this.socket) {
             try {
                 this.socket.close(1000, "Client stopped");
-            } catch (e) {}
+            } catch (e) { /* ignore */ }
             this.socket = null;
         }
     }
 
+    // --- Messaging ---
+
     /**
-     * Invoke a Hub method on the server.
-     * @param {string} method - The method name (e.g. "SendMessage")
+     * Invoke a Hub method on the server and wait for a result (blocking).
+     * @param {string} method - The target method name (e.g. "SendMessage")
      * @param {...any} args - Arguments to pass to the method
-     * @returns {Promise<any>}
+     * @returns {Promise<any>} The result from the server
      */
     async invoke(method, ...args) {
         if (!this._connected || !this.socket || this.socket.readyState !== 1) {
             throw new Error("Cannot invoke method while connection is not open.");
         }
 
-        const invocationId = Math.random().toString(36).substring(2, 11);
+        const invocationId = this._generateId();
         const payload = {
-            type: "invoke",
-            method: method,
+            type: 1,  // Invocation
+            target: method,
             arguments: args,
-            invocation_id: invocationId
+            invocationId: invocationId
         };
 
         return new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
                 if (this._pendingInvocations[invocationId]) {
                     delete this._pendingInvocations[invocationId];
-                    reject(new Error(`Invocation '${method}' timed out after 30 seconds`));
+                    reject(new Error(`Invocation '${method}' timed out after ${this.options.invocationTimeout}ms`));
                 }
-            }, 30000);
+            }, this.options.invocationTimeout);
 
             this._pendingInvocations[invocationId] = { resolve, reject, timer };
             try {
@@ -157,35 +209,51 @@ class HubConnection {
     }
 
     /**
-     * Register a callback for a server-side event.
-     * @param {string} event - Event name (e.g. "ReceiveMessage")
-     * @param {Function} callback - Callback function receiving event arguments
+     * Send a fire-and-forget invocation to the server (non-blocking, no result).
+     * @param {string} method - The target method name
+     * @param {...any} args - Arguments to pass
      */
-    on(event, callback) {
-        if (!this._handlers[event]) {
-            this._handlers[event] = [];
+    send(method, ...args) {
+        if (!this._connected || !this.socket || this.socket.readyState !== 1) {
+            throw new Error("Cannot send while connection is not open.");
         }
-        this._handlers[event].push(callback);
+        const payload = {
+            type: 1,  // Invocation
+            target: method,
+            arguments: args
+        };
+        this.socket.send(JSON.stringify(payload));
     }
 
     /**
-     * Unregister a callback or all callbacks for an event.
-     * @param {string} event - Event name
+     * Register a callback for a server-to-client invocation.
+     * @param {string} target - Target name (e.g. "ReceiveMessage")
+     * @param {Function} callback - Callback function receiving the arguments
+     */
+    on(target, callback) {
+        if (!this._handlers[target]) {
+            this._handlers[target] = [];
+        }
+        this._handlers[target].push(callback);
+    }
+
+    /**
+     * Unregister a callback or all callbacks for a target.
+     * @param {string} target - Target name
      * @param {Function} [callback] - Specific callback to remove
      */
-    off(event, callback) {
-        if (!this._handlers[event]) return;
+    off(target, callback) {
+        if (!this._handlers[target]) return;
         if (!callback) {
-            delete this._handlers[event];
+            delete this._handlers[target];
         } else {
-            this._handlers[event] = this._handlers[event].filter(cb => cb !== callback);
+            this._handlers[target] = this._handlers[target].filter(cb => cb !== callback);
         }
     }
 
-    /**
-     * Internal: Handle incoming WebSocket message.
-     * @private
-     */
+    // --- Internal Message Handling ---
+
+    /** @private */
     _handleMessage(event) {
         let message;
         try {
@@ -194,114 +262,163 @@ class HubConnection {
             return;
         }
 
-        if (!message || !message.type) return;
+        if (!message) return;
 
-        if (message.type === "handshake" || message.type === "connected") {
-            if (message.connection_id) {
-                this.connectionId = message.connection_id;
-            }
-            if (this._handshakeResolve) {
-                this._handshakeResolve();
-                this._handshakeResolve = null;
+        // Handshake response: {} or {"error": "..."}
+        // Handshake response has no "type" field
+        if (message.type === undefined || message.type === null) {
+            if (message.error) {
+                if (this._handshakeReject) {
+                    this._handshakeReject(new Error("Handshake failed: " + message.error));
+                    this._handshakeResolve = null;
+                    this._handshakeReject = null;
+                }
+            } else {
+                // Successful handshake: {}
+                if (this._handshakeResolve) {
+                    this._handshakeResolve();
+                    this._handshakeResolve = null;
+                    this._handshakeReject = null;
+                }
             }
             return;
         }
 
-        if (message.type === "ping") {
-            try {
-                this.socket.send(JSON.stringify({ type: "pong" }));
-            } catch (e) {}
-            return;
-        } else if (message.type === "pong") {
-            return;
-        } else if (message.type === "event") {
-            const eventName = message.event;
-            const args = Array.isArray(message.arguments) ? message.arguments : [message.arguments];
-            const callbacks = this._handlers[eventName];
-            if (callbacks) {
-                callbacks.forEach(cb => {
-                    try {
-                        if (args.length === 1) {
-                            cb(args[0]);
-                        } else {
-                            cb(...args);
-                        }
-                    } catch (err) {
-                        console.error(`Error in event handler for '${eventName}':`, err);
+        switch (message.type) {
+            case 1: // Invocation (server-to-client)
+                this._handleInvocation(message);
+                break;
+            case 3: // Completion
+                this._handleCompletion(message);
+                break;
+            case 6: // Ping
+                // SignalR ping is one-way, no response needed
+                break;
+            case 7: // Close
+                this._handleCloseMessage(message);
+                break;
+        }
+    }
+
+    /** @private */
+    _handleInvocation(message) {
+        const target = message.target;
+        const args = Array.isArray(message.arguments) ? message.arguments : [message.arguments];
+        const callbacks = this._handlers[target];
+        if (callbacks) {
+            callbacks.forEach(cb => {
+                try {
+                    if (args.length === 1) {
+                        cb(args[0]);
+                    } else {
+                        cb(...args);
                     }
-                });
+                } catch (err) {
+                    console.error(`Error in handler for '${target}':`, err);
+                }
+            });
+        }
+    }
+
+    /** @private */
+    _handleCompletion(message) {
+        const invocationId = message.invocationId;
+        const pending = this._pendingInvocations[invocationId];
+        if (!pending) return;
+
+        clearTimeout(pending.timer);
+        delete this._pendingInvocations[invocationId];
+
+        if (message.error) {
+            pending.reject(new Error(message.error));
+        } else {
+            pending.resolve(message.result);
+        }
+    }
+
+    /** @private */
+    _handleCloseMessage(message) {
+        if (message.allowReconnect) {
+            // Server indicated reconnect is allowed
+            this._connected = false;
+            this._stopPingLoop();
+            if (this.socket) {
+                try { this.socket.close(1000); } catch (e) { /* ignore */ }
             }
-        } else if (message.type === "result") {
-            const pending = this._pendingInvocations[message.invocation_id];
-            if (pending) {
-                clearTimeout(pending.timer);
-                delete this._pendingInvocations[message.invocation_id];
-                pending.resolve(message.result);
-            }
-        } else if (message.type === "error") {
-            const pending = this._pendingInvocations[message.invocation_id];
-            if (pending) {
-                clearTimeout(pending.timer);
-                delete this._pendingInvocations[message.invocation_id];
-                pending.reject(new Error(message.error || "Server error"));
-            } else {
-                console.error("FastSocket Hub Error:", message.error);
+            // _handleClose will trigger reconnect
+        } else {
+            // Server wants us to stop
+            this._stopping = true;
+            this._connected = false;
+            this._stopPingLoop();
+            if (this._onClose) {
+                this._onClose(message.error ? new Error(message.error) : null);
             }
         }
     }
 
-    /**
-     * Internal: Handle connection close and trigger reconnection if enabled.
-     * @private
-     */
+    // --- Connection Close & Reconnect ---
+
+    /** @private */
     _handleClose(event) {
         this._connected = false;
         this._stopPingLoop();
 
         for (const id in this._pendingInvocations) {
-            this._pendingInvocations[id].reject(new Error("Connection closed abruptly"));
+            this._pendingInvocations[id].reject(new Error("Connection closed"));
             clearTimeout(this._pendingInvocations[id].timer);
             delete this._pendingInvocations[id];
         }
 
         if (this._stopping || !this.options.reconnect) {
+            if (this._onClose) {
+                this._onClose(null);
+            }
             return;
         }
 
         if (this._reconnectAttempt < this.options.maxReconnectAttempts) {
             this._reconnectAttempt++;
             const delay = Math.min(1000 * Math.pow(1.5, this._reconnectAttempt - 1), 30000);
+
+            if (this._onReconnecting) {
+                this._onReconnecting(this._reconnectAttempt);
+            }
+
             this._reconnectTimer = setTimeout(async () => {
                 try {
                     await this.start();
+                    if (this._onReconnected) {
+                        this._onReconnected(this.connectionId);
+                    }
                 } catch (e) {
                     this._handleClose(event);
                 }
             }, delay);
+        } else {
+            if (this._onClose) {
+                this._onClose(new Error("Max reconnect attempts reached"));
+            }
         }
     }
 
-    /**
-     * Internal: Start periodic ping check to keep connection alive.
-     * @private
-     */
+    // --- Keep-Alive ---
+
+    /** @private */
     _startPingLoop() {
         this._stopPingLoop();
         if (this.options.pingInterval > 0) {
             this._pingTimer = setInterval(() => {
                 if (this._connected && this.socket && this.socket.readyState === 1) {
                     try {
-                        this.socket.send(JSON.stringify({ type: "ping" }));
-                    } catch (e) {}
+                        this.socket.send(JSON.stringify({ type: 6 }));
+                    } catch (e) { /* ignore */ }
                 }
             }, this.options.pingInterval);
         }
     }
 
-    /**
-     * Internal: Stop periodic ping loop.
-     * @private
-     */
+    /** @private */
     _stopPingLoop() {
         if (this._pingTimer) {
             clearInterval(this._pingTimer);
@@ -309,21 +426,18 @@ class HubConnection {
         }
     }
 
-    /**
-     * Internal: Build full WebSocket URL from url string and options.
-     * @private
-     */
+    // --- URL Building ---
+
+    /** @private */
     async _buildUrl() {
         let url = this.url;
         if (!url.startsWith("ws://") && !url.startsWith("wss://")) {
             if (typeof window !== "undefined" && window.location) {
                 const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
                 const host = window.location.host;
-                if (url.startsWith("/")) {
-                    url = `${protocol}//${host}${url}`;
-                } else {
-                    url = `${protocol}//${host}/${url}`;
-                }
+                url = url.startsWith("/")
+                    ? `${protocol}//${host}${url}`
+                    : `${protocol}//${host}/${url}`;
             } else {
                 if (url.startsWith("http://")) {
                     url = url.replace("http://", "ws://");
@@ -336,14 +450,16 @@ class HubConnection {
         }
 
         const params = new URLSearchParams();
-        if (this.options.token) {
-            const tokenVal = typeof this.options.token === "function" ? await this.options.token() : this.options.token;
+
+        // Token-based auth: append token as query param
+        if (this.options.token && !this.options.withCredentials) {
+            const tokenVal = typeof this.options.token === "function"
+                ? await this.options.token()
+                : this.options.token;
             if (tokenVal) params.append("token", tokenVal);
         }
-        if (!this.connectionId) {
-            this.connectionId = "conn_" + Math.random().toString(36).substring(2, 11) + "_" + Date.now().toString(36);
-        }
-        params.append("connection_id", this.connectionId);
+
+        // Reconnect: pass previously joined groups
         if (this._joinedGroups && this._joinedGroups.size > 0) {
             params.append("reconnect_groups", Array.from(this._joinedGroups).join(","));
         }
@@ -353,6 +469,13 @@ class HubConnection {
             url += (url.includes("?") ? "&" : "?") + queryString;
         }
         return url;
+    }
+
+    // --- Utilities ---
+
+    /** @private */
+    _generateId() {
+        return Math.random().toString(36).substring(2, 11) + Date.now().toString(36);
     }
 }
 

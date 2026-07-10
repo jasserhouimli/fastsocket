@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FastSocket SignalR — JWT & Cookie Auth Real-Time Hub</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-glass: rgba(17, 24, 39, 0.75);
+            --bg-glass-card: rgba(30, 41, 59, 0.6);
+            --border-glass: rgba(255, 255, 255, 0.08);
+            --border-highlight: rgba(99, 102, 241, 0.4);
+            --accent-primary: #6366f1;
+            --accent-gradient: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);
+            --accent-glow: rgba(99, 102, 241, 0.35);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --font-main: 'Outfit', sans-serif;
+            --font-code: 'JetBrains Mono', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-main);
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(circle at 15% 20%, rgba(99, 102, 241, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 85% 80%, rgba(236, 72, 153, 0.12) 0%, transparent 40%);
+        }
+
+        /* --- Header --- */
+        header {
+            background: var(--bg-glass);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-glass);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .brand-logo {
+            width: 38px;
+            height: 38px;
+            background: var(--accent-gradient);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1.25rem;
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+
+        .brand-text h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .brand-text span {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.4rem 0.9rem;
+            border-radius: 9999px;
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--success);
+            transition: all 0.3s ease;
+        }
+
+        .status-badge.disconnected {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.3);
+            color: var(--error);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        .status-badge.disconnected .status-dot {
+            background: var(--error);
+            box-shadow: 0 0 8px var(--error);
+        }
+
+        /* --- Main Layout --- */
+        main {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 340px 1fr 380px;
+            gap: 1.5rem;
+            padding: 1.5rem 2rem;
+            max-width: 1800px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        @media (max-width: 1350px) {
+            main { grid-template-columns: 300px 1fr; }
+            .inspector-panel { display: none; }
+        }
+
+        @media (max-width: 900px) {
+            main { grid-template-columns: 1fr; }
+        }
+
+        /* --- Glass Cards --- */
+        .glass-card {
+            background: var(--bg-glass-card);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-glass);
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .card-header {
+            padding: 1.1rem 1.4rem;
+            border-bottom: 1px solid var(--border-glass);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .card-header h2 {
+            font-size: 1rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .card-body {
+            padding: 1.4rem;
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+        }
+
+        /* --- Auth / Login Sidebar --- */
+        .auth-tabs {
+            display: flex;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 0.3rem;
+            border-radius: 10px;
+            border: 1px solid var(--border-glass);
+        }
+
+        .auth-tab {
+            flex: 1;
+            padding: 0.5rem;
+            text-align: center;
+            font-size: 0.82rem;
+            font-weight: 500;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            color: var(--text-muted);
+        }
+
+        .auth-tab.active {
+            background: var(--accent-gradient);
+            color: #fff;
+            box-shadow: 0 4px 12px var(--accent-glow);
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+        }
+
+        .form-group label {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .input-control {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border-glass);
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            color: var(--text-main);
+            font-family: var(--font-main);
+            font-size: 0.92rem;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .input-control:focus {
+            outline: none;
+            border-color: var(--accent-primary);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+        }
+
+        .btn {
+            background: var(--accent-gradient);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            padding: 0.8rem 1.2rem;
+            font-family: var(--font-main);
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            box-shadow: 0 4px 15px var(--accent-glow);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px var(--accent-glow);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--border-glass);
+            box-shadow: none;
+            color: var(--text-main);
+        }
+
+        .btn-outline:hover {
+            border-color: var(--accent-primary);
+            background: rgba(99, 102, 241, 0.1);
+            box-shadow: none;
+        }
+
+        .preset-users {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 0.5rem;
+        }
+
+        .preset-chip {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-glass);
+            padding: 0.5rem;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .preset-chip:hover {
+            border-color: var(--accent-primary);
+            background: rgba(99, 102, 241, 0.15);
+        }
+
+        /* --- Online Users --- */
+        .online-users-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+
+        .user-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.6rem 0.8rem;
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .user-avatar {
+            font-size: 1.3rem;
+            width: 36px;
+            height: 36px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .user-meta {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .user-name {
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .user-role {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .role-badge {
+            font-size: 0.68rem;
+            padding: 0.15rem 0.45rem;
+            border-radius: 4px;
+            font-weight: 600;
+            background: rgba(99, 102, 241, 0.2);
+            color: #818cf8;
+            border: 1px solid rgba(99, 102, 241, 0.3);
+        }
+
+        .role-badge.admin {
+            background: rgba(236, 72, 153, 0.2);
+            color: #f472b6;
+            border-color: rgba(236, 72, 153, 0.3);
+        }
+
+        /* --- Chat Arena --- */
+        .room-tabs {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .room-tab {
+            padding: 0.4rem 0.9rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-glass);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .room-tab.active {
+            background: var(--accent-gradient);
+            border-color: transparent;
+            color: #fff;
+        }
+
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            padding: 0.5rem;
+        }
+
+        .chat-msg {
+            display: flex;
+            gap: 0.85rem;
+            animation: fadeIn 0.3s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .chat-msg.system {
+            justify-content: center;
+        }
+
+        .system-pill {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-glass);
+            padding: 0.4rem 1rem;
+            border-radius: 9999px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .msg-content {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--border-glass);
+            padding: 0.85rem 1.1rem;
+            border-radius: 14px;
+            border-top-left-radius: 4px;
+            max-width: 80%;
+        }
+
+        .msg-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.35rem;
+        }
+
+        .msg-author {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #cbd5e1;
+        }
+
+        .msg-time {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+
+        .msg-text {
+            font-size: 0.92rem;
+            line-height: 1.45;
+            color: #f1f5f9;
+            word-break: break-word;
+        }
+
+        .typing-indicator {
+            font-size: 0.82rem;
+            color: var(--accent-primary);
+            font-style: italic;
+            height: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .chat-input-bar {
+            display: flex;
+            gap: 0.75rem;
+            padding: 1rem 1.4rem;
+            border-top: 1px solid var(--border-glass);
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        /* --- Inspector Panel --- */
+        .inspector-log {
+            font-family: var(--font-code);
+            font-size: 0.78rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .log-entry {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-left: 3px solid var(--accent-primary);
+            padding: 0.65rem 0.8rem;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+            animation: fadeIn 0.2s ease;
+        }
+
+        .log-entry.out { border-left-color: #a855f7; }
+        .log-entry.sys { border-left-color: var(--success); }
+        .log-entry.err { border-left-color: var(--error); }
+
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            color: var(--text-muted);
+            font-size: 0.7rem;
+        }
+
+        .log-dir {
+            font-weight: 700;
+            color: var(--accent-primary);
+        }
+        .log-entry.out .log-dir { color: #a855f7; }
+
+        .log-payload {
+            color: #e2e8f0;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        /* --- RPC Diagnostics Bar --- */
+        .rpc-bar {
+            display: flex;
+            gap: 0.5rem;
+            padding-top: 0.5rem;
+            border-top: 1px solid var(--border-glass);
+        }
+
+        .badge-pulse {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #a855f7;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(168, 85, 247, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(168, 85, 247, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <div class="brand-logo">FS</div>
+            <div class="brand-text">
+                <h1>FastSocket SignalR Hub</h1>
+                <span>Real-Time Wire Protocol & JWT Cookie Authentication</span>
+            </div>
+        </div>
+        <div id="connectionStatus" class="status-badge disconnected">
+            <div class="status-dot"></div>
+            <span id="statusLabel">Disconnected</span>
+        </div>
+    </header>
+
+    <main>
+        <!-- Left Sidebar: Auth & Online Users -->
+        <aside class="glass-card">
+            <div class="card-header">
+                <h2>🔐 Authentication Panel</h2>
+            </div>
+            <div class="card-body">
+                <div class="auth-tabs">
+                    <div id="tabCookie" class="auth-tab active" onclick="switchAuthMode('cookie')">🍪 Cookie Auth</div>
+                    <div id="tabToken" class="auth-tab" onclick="switchAuthMode('token')">🔑 Token Auth</div>
+                </div>
+
+                <div class="form-group">
+                    <label>Quick Presets</label>
+                    <div class="preset-users">
+                        <div class="preset-chip" onclick="fillUser('Alice', 'admin', '👑')">👑 Alice<br><b>Admin</b></div>
+                        <div class="preset-chip" onclick="fillUser('Bob', 'mod', '🛡️')">🛡️ Bob<br><b>Mod</b></div>
+                        <div class="preset-chip" onclick="fillUser('Charlie', 'user', '🦊')">🦊 Charlie<br><b>User</b></div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="usernameInput">Username</label>
+                    <input type="text" id="usernameInput" class="input-control" value="Alice" placeholder="Enter name...">
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                    <div class="form-group">
+                        <label for="roleInput">Role</label>
+                        <select id="roleInput" class="input-control">
+                            <option value="admin">Admin</option>
+                            <option value="mod">Moderator</option>
+                            <option value="user">User</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="avatarInput">Avatar</label>
+                        <input type="text" id="avatarInput" class="input-control" value="👑">
+                    </div>
+                </div>
+
+                <button id="loginBtn" class="btn" onclick="performLogin()">Generate Token & Connect</button>
+                <button id="disconnectBtn" class="btn btn-outline" onclick="disconnectHub()" style="display: none;">Disconnect Hub</button>
+
+                <hr style="border: none; border-top: 1px solid var(--border-glass); margin: 0.5rem 0;">
+
+                <div class="form-group" style="flex: 1;">
+                    <label style="display: flex; justify-content: space-between; align-items: center;">
+                        <span>🟢 Active Room Members</span>
+                        <span id="userCountBadge" style="font-size: 0.75rem; color: var(--accent-primary); font-weight: 600;">0 users</span>
+                    </label>
+                    <div id="onlineUsersList" class="online-users-list">
+                        <div style="color: var(--text-muted); font-size: 0.82rem; text-align: center; padding: 1.5rem 0;">Connect to view active members</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center Arena: Real-Time Chat & RPC -->
+        <section class="glass-card">
+            <div class="card-header">
+                <h2>💬 Real-Time SignalR Room</h2>
+                <div class="room-tabs">
+                    <div class="room-tab active" onclick="switchRoom('general')">#general</div>
+                    <div class="room-tab" onclick="switchRoom('dev')">#dev</div>
+                    <div class="room-tab" onclick="switchRoom('security')">#security</div>
+                </div>
+            </div>
+
+            <div id="messagesArena" class="messages-container">
+                <div class="chat-msg system">
+                    <div class="system-pill">✨ Welcome to FastSocket! Log in on the left to start sending messages or testing SignalR invocations.</div>
+                </div>
+            </div>
+
+            <div id="typingIndicator" class="typing-indicator" style="padding: 0 1.4rem;"></div>
+
+            <div class="chat-input-bar">
+                <input type="text" id="chatInput" class="input-control" style="flex: 1;" placeholder="Type a message... (or try /clear if Admin)" onkeyup="handleInputKey(event)" disabled>
+                <button id="sendBtn" class="btn" onclick="sendChatMessage()" disabled>Send Message</button>
+            </div>
+        </section>
+
+        <!-- Right Sidebar: SignalR Wire Inspector -->
+        <aside class="glass-card inspector-panel">
+            <div class="card-header">
+                <h2>⚡ SignalR Protocol Inspector</h2>
+                <button class="btn-outline" style="padding: 0.25rem 0.6rem; border-radius: 6px; font-size: 0.75rem;" onclick="clearLogs()">Clear</button>
+            </div>
+            <div class="card-body">
+                <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">
+                    Real-time JSON frames passing over the WebSocket. Numeric types match SignalR Hub protocol (`1`: Invocation, `3`: Completion, `6`: Ping).
+                </div>
+
+                <div id="inspectorLog" class="inspector-log"></div>
+
+                <div class="rpc-bar">
+                    <button class="btn btn-outline" style="flex: 1; font-size: 0.8rem; padding: 0.6rem;" onclick="runDiagnostics()">
+                        <div class="badge-pulse"></div> Test RPC Completion
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Include the updated FastSocket SignalR JavaScript Client -->
+    <script src="/fastsocket.js"></script>
+    <script>
+        let connection = null;
+        let currentAuthMode = "cookie";
+        let currentToken = null;
+        let currentRoom = "general";
+        let typingTimeout = null;
+        let isTypingSent = false;
+
+        function switchAuthMode(mode) {
+            currentAuthMode = mode;
+            document.getElementById("tabCookie").classList.toggle("active", mode === "cookie");
+            document.getElementById("tabToken").classList.toggle("active", mode === "token");
+            logInspector("SYS", `Switched authentication mode to: ${mode.toUpperCase()} AUTH`);
+        }
+
+        function fillUser(name, role, avatar) {
+            document.getElementById("usernameInput").value = name;
+            document.getElementById("roleInput").value = role;
+            document.getElementById("avatarInput").value = avatar;
+        }
+
+        async function performLogin() {
+            const username = document.getElementById("usernameInput").value.trim();
+            const role = document.getElementById("roleInput").value;
+            const avatar = document.getElementById("avatarInput").value;
+
+            if (!username) {
+                alert("Please enter a username");
+                return;
+            }
+
+            try {
+                const res = await fetch("/api/login", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username, role, avatar })
+                });
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    alert("Login failed: " + (err.detail || res.statusText));
+                    return;
+                }
+
+                const data = await res.json();
+                currentToken = data.token;
+                logInspector("SYS", `Authenticated via HTTP /api/login. Received JWT for '${username}' (${role}).`);
+
+                await connectToHub();
+            } catch (err) {
+                alert("Connection error: " + err.message);
+            }
+        }
+
+        async function connectToHub() {
+            if (connection) {
+                await connection.stop();
+            }
+
+            const options = {
+                reconnect: true,
+                pingInterval: 15000
+            };
+
+            if (currentAuthMode === "cookie") {
+                options.withCredentials = true; // Send HTTP-only cookie automatically
+                logInspector("SYS", `Connecting via Cookie Auth (withCredentials = true)...`);
+            } else {
+                options.token = currentToken; // Append ?token= parameter
+                options.withCredentials = false;
+                logInspector("SYS", `Connecting via Token Auth (?token=${currentToken.substring(0, 15)}...)...`);
+            }
+
+            connection = new HubConnection("/chat", options);
+
+            // --- Register SignalR Target Handlers ---
+
+            connection.on("ReceiveMessage", (data) => {
+                appendChatMessage(data);
+            });
+
+            connection.on("UserJoined", (data) => {
+                appendSystemPill(`🚀 ${data.avatar} <b>${data.username}</b> joined #${data.room}`);
+            });
+
+            connection.on("UserLeft", (data) => {
+                appendSystemPill(`👋 ${data.avatar} <b>${data.username}</b> left #${data.room}`);
+            });
+
+            connection.on("UserTyping", (data) => {
+                if (data.room === currentRoom) {
+                    const el = document.getElementById("typingIndicator");
+                    if (data.is_typing) {
+                        el.innerHTML = `<span>⚡ ${data.avatar} <b>${data.username}</b> is typing...</span>`;
+                    } else {
+                        el.innerHTML = "";
+                    }
+                }
+            });
+
+            connection.on("SyncUsers", (data) => {
+                if (data.room === currentRoom) {
+                    renderOnlineUsers(data.users);
+                }
+            });
+
+            connection.on("SystemAlert", (data) => {
+                appendSystemPill(data.message);
+            });
+
+            // --- Lifecycle Callbacks ---
+
+            connection.onClose((err) => {
+                updateConnectionStatus(false, err ? `Error: ${err.message}` : "Disconnected");
+            });
+
+            connection.onReconnecting((attempt) => {
+                updateConnectionStatus(false, `Reconnecting (${attempt})...`);
+            });
+
+            connection.onReconnected((connectionId) => {
+                updateConnectionStatus(true, "Connected");
+                logInspector("SYS", `Reconnected to hub. New ID: ${connectionId}`);
+            });
+
+            // --- Hook raw socket for live wire inspector ---
+            const origStart = connection.start.bind(connection);
+            connection.start = async () => {
+                await origStart();
+                const ws = connection.socket;
+                if (ws) {
+                    const origSend = ws.send.bind(ws);
+                    ws.send = (payload) => {
+                        logInspector("OUT (Client ➔ Server)", payload);
+                        origSend(payload);
+                    };
+                    ws.addEventListener("message", (evt) => {
+                        logInspector("IN (Server ➔ Client)", evt.data);
+                    });
+                }
+            };
+
+            try {
+                await connection.start();
+                updateConnectionStatus(true, "Connected");
+                document.getElementById("loginBtn").style.display = "none";
+                document.getElementById("disconnectBtn").style.display = "flex";
+                document.getElementById("chatInput").disabled = false;
+                document.getElementById("sendBtn").disabled = false;
+                document.getElementById("chatInput").focus();
+            } catch (err) {
+                updateConnectionStatus(false, "Handshake Failed");
+                alert("Failed to connect to Hub: " + err.message);
+            }
+        }
+
+        async function disconnectHub() {
+            if (connection) {
+                await connection.stop();
+                connection = null;
+            }
+            updateConnectionStatus(false, "Disconnected");
+            document.getElementById("loginBtn").style.display = "flex";
+            document.getElementById("disconnectBtn").style.display = "none";
+            document.getElementById("chatInput").disabled = true;
+            document.getElementById("sendBtn").disabled = true;
+            document.getElementById("onlineUsersList").innerHTML = `<div style="color: var(--text-muted); font-size: 0.82rem; text-align: center; padding: 1.5rem 0;">Disconnected</div>`;
+            document.getElementById("userCountBadge").textContent = "0 users";
+        }
+
+        async function switchRoom(roomName) {
+            if (!connection || currentRoom === roomName) return;
+            currentRoom = roomName;
+
+            document.querySelectorAll(".room-tab").forEach(tab => {
+                tab.classList.toggle("active", tab.textContent.includes(roomName));
+            });
+
+            document.getElementById("messagesArena").innerHTML = `
+                <div class="chat-msg system">
+                    <div class="system-pill">⚡ Switched room to #${roomName}</div>
+                </div>
+            `;
+
+            // Invoke RPC on server and await completion
+            try {
+                const result = await connection.invoke("JoinRoom", roomName);
+                logInspector("SYS", `Joined room '${result.room}' via RPC.`);
+            } catch (err) {
+                alert("Failed to switch room: " + err.message);
+            }
+        }
+
+        async function sendChatMessage() {
+            const input = document.getElementById("chatInput");
+            const text = input.value.trim();
+            if (!text || !connection) return;
+
+            input.value = "";
+            sendTypingIndicator(false);
+
+            if (text.startsWith("/clear")) {
+                try {
+                    await connection.invoke("AdminCommand", "clear_history");
+                } catch (err) {
+                    alert("AdminCommand failed: " + err.message);
+                }
+                return;
+            }
+
+            try {
+                await connection.invoke("SendMessage", text, currentRoom);
+            } catch (err) {
+                alert("Error sending message: " + err.message);
+            }
+        }
+
+        function handleInputKey(evt) {
+            if (evt.key === "Enter") {
+                sendChatMessage();
+            } else {
+                sendTypingIndicator(true);
+            }
+        }
+
+        function sendTypingIndicator(typing) {
+            if (!connection) return;
+            if (typing && !isTypingSent) {
+                isTypingSent = true;
+                connection.send("SendTyping", true);
+            }
+
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => {
+                if (isTypingSent) {
+                    isTypingSent = false;
+                    connection.send("SendTyping", false);
+                }
+            }, 1800);
+        }
+
+        async function runDiagnostics() {
+            if (!connection) {
+                alert("Please connect to the hub first.");
+                return;
+            }
+            try {
+                const start = performance.now();
+                const diag = await connection.invoke("GetServerDiagnostics");
+                const latency = Math.round(performance.now() - start);
+                alert(`⚡ RPC Completion Received (${latency}ms)!\n\nServer Time: ${diag.serverTime}\nActive Connections: ${diag.activeConnections}\nYour Claims: ${JSON.stringify(diag.callerClaims, null, 2)}\nProtocol: ${diag.protocolVersion}`);
+            } catch (err) {
+                alert("Diagnostics RPC failed: " + err.message);
+            }
+        }
+
+        function updateConnectionStatus(isConnected, labelText) {
+            const el = document.getElementById("connectionStatus");
+            const label = document.getElementById("statusLabel");
+            el.classList.toggle("disconnected", !isConnected);
+            label.textContent = labelText;
+        }
+
+        function renderOnlineUsers(users) {
+            const list = document.getElementById("onlineUsersList");
+            const badge = document.getElementById("userCountBadge");
+            if (!users || users.length === 0) {
+                list.innerHTML = `<div style="color: var(--text-muted); font-size: 0.82rem; text-align: center; padding: 1.5rem 0;">No members online</div>`;
+                badge.textContent = "0 users";
+                return;
+            }
+
+            badge.textContent = `${users.length} user${users.length > 1 ? 's' : ''}`;
+            list.innerHTML = users.map(u => `
+                <div class="user-item">
+                    <div class="user-avatar">${u.avatar || '👤'}</div>
+                    <div class="user-meta">
+                        <span class="user-name">${u.username}</span>
+                        <span class="user-role">${u.role || 'user'}</span>
+                    </div>
+                    <div class="role-badge ${u.role === 'admin' ? 'admin' : ''}">${u.role || 'user'}</div>
+                </div>
+            `).join("");
+        }
+
+        function appendChatMessage(data) {
+            const arena = document.getElementById("messagesArena");
+            const div = document.createElement("div");
+            div.className = "chat-msg";
+            div.innerHTML = `
+                <div class="user-avatar" style="align-self: flex-start; margin-top: 0.2rem;">${data.avatar || '👤'}</div>
+                <div class="msg-content">
+                    <div class="msg-header">
+                        <span class="msg-author">${data.username}</span>
+                        <span class="role-badge ${data.role === 'admin' ? 'admin' : ''}">${data.role || 'user'}</span>
+                        <span class="msg-time">${data.timestamp || ''}</span>
+                    </div>
+                    <div class="msg-text">${escapeHtml(data.text)}</div>
+                </div>
+            `;
+            arena.appendChild(div);
+            arena.scrollTop = arena.scrollHeight;
+        }
+
+        function appendSystemPill(htmlText) {
+            const arena = document.getElementById("messagesArena");
+            const div = document.createElement("div");
+            div.className = "chat-msg system";
+            div.innerHTML = `<div class="system-pill">${htmlText}</div>`;
+            arena.appendChild(div);
+            arena.scrollTop = arena.scrollHeight;
+        }
+
+        function logInspector(direction, rawPayload) {
+            const log = document.getElementById("inspectorLog");
+            const entry = document.createElement("div");
+            let cls = "in";
+            if (direction.includes("OUT")) cls = "out";
+            if (direction === "SYS") cls = "sys";
+
+            let formatted = rawPayload;
+            try {
+                if (typeof rawPayload === "string" && (rawPayload.startsWith("{") || rawPayload.startsWith("["))) {
+                    formatted = JSON.stringify(JSON.parse(rawPayload), null, 2);
+                }
+            } catch (e) {}
+
+            entry.className = `log-entry ${cls}`;
+            entry.innerHTML = `
+                <div class="log-header">
+                    <span class="log-dir">${direction}</span>
+                    <span>${new Date().toLocaleTimeString()}</span>
+                </div>
+                <div class="log-payload">${escapeHtml(formatted)}</div>
+            `;
+            log.prepend(entry);
+            if (log.children.length > 50) log.lastElementChild.remove();
+        }
+
+        function clearLogs() {
+            document.getElementById("inspectorLog").innerHTML = "";
+        }
+
+        function escapeHtml(str) {
+            if (typeof str !== "string") return str;
+            return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+    </script>
+</body>
+</html>

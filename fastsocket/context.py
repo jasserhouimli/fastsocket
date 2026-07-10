@@ -2,10 +2,10 @@
 FastSocket Context
 
 Provides execution context (ctx) for every Hub method invocation.
-Allows access to connection, user, items, services, group management, and targeting.
+Allows access to connection, user, claims, items, services, group management, and targeting.
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from fastsocket.connection import Connection
 
 
@@ -28,6 +28,21 @@ class Context:
         self.hub: Any = hub
         self.items: Dict[str, Any] = items if items is not None else getattr(connection, "items", {})
         self.services: Dict[str, Any] = services if services is not None else {}
+
+    @property
+    def connection_id(self) -> str:
+        """Shortcut for the connection's unique identifier."""
+        return self.connection.id
+
+    @property
+    def user_id(self) -> Optional[str]:
+        """Shortcut for the connection's user_id (from JWT 'sub' or custom auth)."""
+        return self.connection.user_id
+
+    @property
+    def claims(self) -> Dict[str, Any]:
+        """Return decoded JWT claims dict, or empty dict if no JWT auth."""
+        return getattr(self.connection, "claims", {})
 
     @property
     def user(self) -> Any:
@@ -53,10 +68,10 @@ class Context:
         """Remove the current connection from a group O(1)."""
         self.hub.manager.groups.remove(self.connection, group_name)
 
-    async def send(self, event_name: str, *args: Any) -> bool:
-        """Send an event directly to the caller connection."""
-        return await self.connection.send_async(event_name, *args)
+    async def send(self, target: str, *args: Any) -> bool:
+        """Send an Invocation message directly to the caller connection."""
+        return await self.connection.send(target, *args)
 
-    async def invoke(self, method_name: str, *args: Any, **kwargs: Any) -> Any:
+    async def call(self, method_name: str, *args: Any) -> Any:
         """Invoke another Hub method internally from within a handler."""
-        return await self.hub.dispatcher.invoke_method(self, method_name, list(args), kwargs)
+        return await self.hub.dispatcher.invoke_method(self, method_name, list(args))

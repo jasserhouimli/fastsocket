@@ -1,11 +1,11 @@
 """
 FastSocket Connection
 
-Represents an active WebSocket connection with associated state (user_id, groups, timestamps).
+Represents an active WebSocket connection with associated state (user_id, groups, claims, timestamps).
 """
 
 import time
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 from fastapi import WebSocket
 
@@ -21,6 +21,7 @@ class Connection:
         self.websocket: WebSocket = websocket
         self.groups: Set[str] = set()
         self.items: Dict[str, Any] = {}
+        self.claims: Dict[str, Any] = {}
         self.connected_at: float = time.time()
         self.last_seen: float = self.connected_at
         self._closed: bool = False
@@ -44,13 +45,13 @@ class Connection:
             self._closed = True
             return False
 
-    async def send_async(self, event_name: str, *args: Any) -> bool:
+    async def send(self, target: str, *args: Any) -> bool:
         """
-        Send a typed event with arguments to this connection.
-        SignalR-style method invocation from server to client.
+        Send an Invocation message to this connection (server-to-client push).
+        Uses SignalR Invocation (type 1) with the given target and arguments.
         """
         arguments = list(args) if args else []
-        payload = protocol.create_event(event_name, arguments)
+        payload = protocol.create_invocation(target, arguments)
         return await self.send_json(payload)
 
     async def close(self, code: int = 1000, reason: str = "") -> None:

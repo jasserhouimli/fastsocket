@@ -7,11 +7,11 @@ Run with: uvicorn examples.chat.app:app --reload --port 8000
 import os
 from fastapi import FastAPI, Depends
 from fastapi.responses import FileResponse
-from fastsocket import Hub, Context
+from fastsocket import Hub, Context, mount_hub
 
 app = FastAPI(title="FastSocket Real-Time Chat")
 chat = Hub("/chat")
-app.include_hub(chat)
+mount_hub(app, chat)
 
 # Track online users in memory for the demo
 ONLINE_USERS = {}
@@ -37,7 +37,7 @@ async def join_room(ctx: Context, room: str, username: str):
     current_room = ctx.items.get("room")
     if current_room:
         await ctx.leave(current_room)
-        await chat.clients.group(current_room).send_async("UserLeft", {
+        await chat.clients.group(current_room).send("UserLeft", {
             "username": ctx.items.get("username", "Anonymous"),
             "room": current_room
         })
@@ -50,7 +50,7 @@ async def join_room(ctx: Context, room: str, username: str):
     await ctx.join(room)
 
     # Notify others in the room
-    await chat.clients.group(room).send_async("UserJoined", {
+    await chat.clients.group(room).send("UserJoined", {
         "username": username,
         "room": room
     })
@@ -65,7 +65,7 @@ async def join_room(ctx: Context, room: str, username: str):
 async def send_message(ctx: Context, room: str, message: str):
     username, active_room = get_user_info(ctx)
     target_room = room or active_room
-    await chat.clients.group(target_room).send_async("ReceiveMessage", {
+    await chat.clients.group(target_room).send("ReceiveMessage", {
         "user": username,
         "message": message,
         "room": target_room
@@ -78,7 +78,7 @@ async def send_typing(ctx: Context, room: str, is_typing: bool):
     username, active_room = get_user_info(ctx)
     target_room = room or active_room
     # Notify others in the room (exclude caller)
-    await ctx.clients.others.send_async("UserTyping", {
+    await ctx.clients.others.send("UserTyping", {
         "username": username,
         "is_typing": is_typing,
         "room": target_room

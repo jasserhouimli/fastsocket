@@ -33,7 +33,7 @@ class MiddlewarePipeline:
 
             current_mw = self.middlewares[index]
             sig = inspect.signature(current_mw)
-            param_count = len([p for p in sig.parameters.values() if p.default == inspect.Parameter.empty])
+            param_count = len([p for p in sig.parameters.values() if p.default is inspect.Parameter.empty])
 
             async def next_step(c: Context) -> Any:
                 return await build_chain(index + 1)
